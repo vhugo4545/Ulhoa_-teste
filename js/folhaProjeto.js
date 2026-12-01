@@ -530,12 +530,14 @@
     try {
       await new Promise((ok) => { fr.onload = ok; fr.srcdoc = html; });
       const doc = fr.contentDocument;
-      const st = doc.createElement("style"); st.textContent = "body{background:#fff!important}.pag{margin:0!important;box-shadow:none!important}"; doc.head.appendChild(st);
+      // PNG sai com fundo transparente (só as linhas, textos, imagem e logo); o PDF sai com a folha branca
+      const fundo = saida === "png" ? "transparent" : "#fff";
+      const st = doc.createElement("style"); st.textContent = `html,body{background:${fundo}!important}.pag{margin:0!important;box-shadow:none!important;background:${fundo}!important}`; doc.head.appendChild(st);
       await Promise.all(Array.from(doc.images).map((i) => (i.complete ? 1 : new Promise((r) => { i.onload = i.onerror = r; }))));
       if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
       const pags = Array.from(doc.querySelectorAll(".pag"));
       const canvases = [];
-      for (const p of pags) canvases.push(await window.html2canvas(p, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, logging: false }));
+      for (const p of pags) canvases.push(await window.html2canvas(p, { scale: 2.5, backgroundColor: saida === "png" ? null : "#ffffff", useCORS: true, logging: false }));
       if (saida === "png") {
         for (let i = 0; i < canvases.length; i++) {
           const blob = await new Promise((r) => canvases[i].toBlob(r, "image/png"));
@@ -607,13 +609,9 @@
         <input type="number" id="fp-qtd" min="1" max="30" value="1" style="${ESTILO_IN}width:80px;"></label>
       <div id="fp-folhas" style="display:flex;flex-direction:column;gap:12px;max-height:55vh;overflow-y:auto;padding-right:4px;"></div>
       <div id="fp-erro" style="color:#b91c1c;font-size:12px;margin-top:10px;display:none;"></div>
-      <div style="display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:13px;color:#111827;margin-top:14px;">
-        <b>Baixar como</b>
-        ${[["pdf", "PDF"], ["png", "Imagem (PNG)"], ["imprimir", "Imprimir"]].map(([v, t]) => `<label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="fp-saida" value="${v}" ${(localStorage.getItem("fp_saida") || "pdf") === v ? "checked" : ""}> ${t}</label>`).join("")}
-      </div>
       <div style="display:flex;gap:10px;margin-top:12px;">
         <button type="button" id="fp-voltar" style="flex:1;border:1px solid #d1d5db;background:#fff;color:#111827;padding:12px;border-radius:12px;cursor:pointer;font-weight:600;">Voltar</button>
-        <button type="button" id="fp-gerar" style="flex:2;border:none;background:#b45309;color:#fff;padding:12px;border-radius:12px;cursor:pointer;font-weight:700;">Gerar folhas</button>
+        <button type="button" id="fp-gerar" style="flex:2;border:none;background:#b45309;color:#fff;padding:12px;border-radius:12px;cursor:pointer;font-weight:700;">Ver as folhas</button>
       </div>`;
     j.box.querySelector('[data-fp="fechar"]').onclick = j.fechar;
     j.box.querySelector("#fp-voltar").onclick = () => { j.box.style.maxWidth = "420px"; abrirFolhaDeProjeto(); };
@@ -708,6 +706,7 @@
             mostrarAjuste();
           } catch (e) { erro.textContent = e.message || "Não consegui abrir a pré-visualização."; erro.style.display = "block"; }
         };
+        div._abrirPrevia = abrirPrevia;
         div.querySelectorAll("[data-item]").forEach((cb) => cb.addEventListener("change", () => { preencher(div, i + 1); mostrarAjuste(); }));
         const carregarArquivo = async () => {
           const erro = j.box.querySelector("#fp-erro");
@@ -739,6 +738,101 @@
     j.box.querySelector("#fp-qtd").addEventListener("input", desenharLinhas);
     desenharLinhas();
 
+    // monta os dados de todas as folhas (imagem, posições, lista dos itens e QR)
+    const montarFolhas = async () => {
+      const folhas = [];
+      for (const div of Array.from(lista.children)) {
+        const arq = div.querySelector('[data-c="arquivo"]').files[0];
+        const sel = selecionados(div);
+        const itemNum = sel.length === 1 ? String(sel[0].item) : "";      // vários itens: o QR abre o pedido
+        // QR do item: abre o pedido (e o item) no Sistema de Produção
+        const link = d.pedido ? URL_PRODUCAO + "?pedido=" + encodeURIComponent(d.pedido) + (itemNum ? "&item=" + itemNum : "") : "";
+        if (!div._img && arq) div._img = await projetoParaImagem(arq, div.querySelector('[data-c="pagina"]').value);
+        const imagem = div._img || "";
+        folhas.push(Object.assign(lerFolha(div), {
+          imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
+          lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
+          qr: link ? await qrSvg(link) : "",
+        }));
+      }
+      return folhas;
+    };
+    const nomeArquivo = () => ("Folha de projeto - " + m.nome + (d.pedido ? " - Pedido " + d.pedido : "")).replace(/[\\/:*?"<>|]+/g, "-");
+
+    // ── Revisão: mostra todas as folhas como vão sair; dá para ajustar cada uma, voltar e editar, e só então baixar ──
+    async function revisao() {
+      const folhas = await montarFolhas();
+      const logo = await logoDataUrl();
+      const html = montarHtml(chave, folhas, logo, d, false);
+      const divs = Array.from(lista.children);
+      document.getElementById("popup-folha-revisao")?.remove();
+      const ov = document.createElement("div");
+      ov.id = "popup-folha-revisao";
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.78);z-index:100000;display:flex;flex-direction:column;font-family:Inter,Arial,sans-serif;";
+      const bt = (id, txt, cor, fundo, extra) => `<button type="button" ${id ? `id="${id}"` : ""} ${extra || ""} style="border:${fundo ? "none" : "1px solid #d1d5db"};background:${fundo || "#fff"};color:${cor};padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;white-space:nowrap;">${txt}</button>`;
+      const ajustaveis = divs.map((dv, i) => (dv._img || selecionados(dv).length > 1 ? i : -1)).filter((i) => i >= 0);
+      ov.innerHTML = `
+        <div style="background:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;">
+          <div style="flex:1 1 240px;min-width:0;">
+            <div style="font-weight:700;font-size:15px;color:#111827;">Confira as folhas · ${esc(m.nome)} · ${folhas.length} folha${folhas.length > 1 ? "s" : ""}</div>
+            <div style="font-size:12px;color:#4b5563;">Se precisar mudar algo, use “Ajustar” ou “Voltar e editar”. Nada é baixado até você escolher abaixo.</div>
+          </div>
+          ${ajustaveis.map((i) => bt("", "Ajustar folha " + String(i + 1).padStart(2, "0"), "#b45309", "", `data-ajustar="${i}"`)).join("")}
+          ${bt("fpr-voltar", "Voltar e editar", "#111827")}
+          ${bt("fpr-imprimir", "Imprimir", "#111827")}
+          ${bt("fpr-png", "Baixar imagem (PNG)", "#fff", "#92400e")}
+          ${bt("fpr-pdf", "Baixar PDF", "#fff", "#b45309")}
+        </div>
+        <div id="fpr-msg" style="display:none;background:#fef2f2;color:#b91c1c;font-size:13px;padding:8px 16px;"></div>
+        <div id="fpr-palco" style="flex:1;min-height:0;overflow:auto;padding:12px;">
+          <iframe id="fpr-frame" style="display:block;margin:0 auto;border:0;background:transparent;"></iframe>
+        </div>`;
+      document.body.appendChild(ov);
+      const fechar = () => { window.removeEventListener("resize", escalar); document.removeEventListener("keydown", tecla); ov.remove(); };
+      const tecla = (e) => { if (e.key === "Escape") fechar(); };
+      document.addEventListener("keydown", tecla);
+      const palco = ov.querySelector("#fpr-palco"), frame = ov.querySelector("#fpr-frame"), msg = ov.querySelector("#fpr-msg");
+      const larg = Math.ceil(m.W * 96 / 72) + 24;
+      // a folha encolhe para caber na largura da tela (sem rolagem lateral)
+      const escalar = () => {
+        const doc = frame.contentDocument; if (!doc || !doc.body) return;
+        const z = Math.min(1, (palco.clientWidth - 24) / larg);
+        doc.body.style.zoom = z;
+        frame.style.width = Math.floor(larg * z) + "px";
+        frame.style.height = Math.ceil(doc.body.scrollHeight * z) + 10 + "px";
+      };
+      frame.onload = () => {
+        const st = frame.contentDocument.createElement("style");
+        st.textContent = "html,body{background:transparent!important;margin:0;overflow:hidden}.pag{margin:0 auto 14px!important}";
+        frame.contentDocument.head.appendChild(st);
+        escalar();
+      };
+      frame.style.width = larg + "px";
+      frame.srcdoc = html;
+      window.addEventListener("resize", escalar);
+
+      ov.querySelector("#fpr-voltar").onclick = fechar;
+      ov.querySelectorAll("[data-ajustar]").forEach((b) => (b.onclick = async () => {
+        const dv = divs[+b.dataset.ajustar];
+        fechar();
+        await dv._abrirPrevia();
+        revisao();                                           // volta para a revisão com o ajuste novo
+      }));
+      ov.querySelector("#fpr-imprimir").onclick = () => {
+        const w = window.open("", "_blank");               // abre dentro do clique, senão o navegador bloqueia
+        if (!w) { msg.textContent = "O navegador bloqueou a janela. Libere pop-ups para este site e tente de novo."; msg.style.display = "block"; return; }
+        w.document.open(); w.document.write(montarHtml(chave, folhas, logo, d, true)); w.document.close();
+      };
+      const baixar = (saida, b) => async () => {
+        const txt = b.textContent; b.disabled = true; b.textContent = "Gerando…"; msg.style.display = "none";
+        try { await exportarFolhas(html, m, saida, nomeArquivo()); }
+        catch (e) { msg.textContent = e.message || "Não consegui gerar o arquivo."; msg.style.display = "block"; }
+        finally { b.disabled = false; b.textContent = txt; }
+      };
+      const bPdf = ov.querySelector("#fpr-pdf"), bPng = ov.querySelector("#fpr-png");
+      bPdf.onclick = baixar("pdf", bPdf); bPng.onclick = baixar("png", bPng);
+    }
+
     j.box.querySelector("#fp-gerar").onclick = async () => {
       const erro = j.box.querySelector("#fp-erro");
       const btn = j.box.querySelector("#fp-gerar");
@@ -750,47 +844,11 @@
         const lc = camposCortados(m, { fixacao: val("fixacao"), acabamento: val("acabamento") });
         if (lc.length) cortes.push(`Folha ${String(i + 1).padStart(2, "0")}: ${lc.join(", ")}`);
       });
-      if (cortes.length && !confirm("Estes textos são longos demais e vão sair cortados com “…”:\n\n" + cortes.join("\n") + "\n\nGerar assim mesmo?")) return;
-      const saida = j.box.querySelector('input[name="fp-saida"]:checked')?.value || "pdf";
-      try { localStorage.setItem("fp_saida", saida); } catch (_) {}
-      // imprimir: a janela abre já (dentro do clique), senão o navegador bloqueia
-      let w = null;
-      if (saida === "imprimir") {
-        w = window.open("", "_blank");
-        if (!w) { erro.textContent = "O navegador bloqueou a janela. Libere pop-ups para este site e tente de novo."; erro.style.display = "block"; return; }
-        w.document.write("<p style='font-family:Arial;padding:24px'>Gerando as folhas…</p>");
-      }
-      btn.disabled = true; btn.textContent = "Gerando…";
-      try {
-        const folhas = [];
-        for (const div of Array.from(lista.children)) {
-          const arq = div.querySelector('[data-c="arquivo"]').files[0];
-          const sel = selecionados(div);
-          const itemNum = sel.length === 1 ? String(sel[0].item) : "";      // vários itens: o QR abre o pedido
-          // QR do item: abre o pedido (e o item) no Sistema de Produção
-          const link = d.pedido ? URL_PRODUCAO + "?pedido=" + encodeURIComponent(d.pedido) + (itemNum ? "&item=" + itemNum : "") : "";
-          const imagem = div._img || (arq ? await projetoParaImagem(arq, div.querySelector('[data-c="pagina"]').value) : "");
-          folhas.push(Object.assign(lerFolha(div), {
-            imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
-            lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
-            qr: link ? await qrSvg(link) : "",
-          }));
-        }
-        const logo = await logoDataUrl();
-        if (saida === "imprimir") {
-          const html = montarHtml(chave, folhas, logo, d, true);
-          w.document.open(); w.document.write(html); w.document.close();
-        } else {
-          const nome = ("Folha de projeto - " + m.nome + (d.pedido ? " - Pedido " + d.pedido : "")).replace(/[\\/:*?"<>|]+/g, "-");
-          await exportarFolhas(montarHtml(chave, folhas, logo, d, false), m, saida, nome);
-        }
-        j.fechar();
-      } catch (e) {
-        if (w) w.close();
-        erro.textContent = e.message || "Não consegui gerar as folhas.";
-        erro.style.display = "block";
-        btn.disabled = false; btn.textContent = "Gerar folhas";
-      }
+      if (cortes.length && !confirm("Estes textos são longos demais e vão sair cortados com “…”:\n\n" + cortes.join("\n") + "\n\nContinuar assim mesmo?")) return;
+      btn.disabled = true; btn.textContent = "Montando…";
+      try { await revisao(); }
+      catch (e) { erro.textContent = e.message || "Não consegui montar as folhas."; erro.style.display = "block"; }
+      finally { btn.disabled = false; btn.textContent = "Ver as folhas"; }
     };
   }
 
