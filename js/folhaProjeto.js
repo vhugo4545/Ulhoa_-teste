@@ -153,6 +153,26 @@
     return cortados;
   }
 
+  // ── Lista de itens (quando a folha tem vários itens): caixa por cima do projeto, que pode ser movida e redimensionada ──
+  function listaPadrao(m, lista) {
+    const [a, b, c, e] = m.area;
+    const w = Math.min(300, (c - a) * 0.45);
+    return { x: a + 6, y: b + 6, w, h: Math.min(e - b - 12, 20 + lista.length * 14) };
+  }
+  const listaLinhas = (lista) => lista.map((it) => `${String(it.item).padStart(2, "0")} · ${it.nome}${it.area ? " — " + it.area : ""}`);
+  // conteúdo da caixa: título + uma linha por item, com a fonte reduzida até caber na caixa
+  function listaInner(lista, w, h) {
+    const larg = (w - 8) * 0.96, alt = h - 7;
+    let t = 11, linhas = [];
+    for (; t >= 4; t -= 0.5) {
+      linhas = [];
+      listaLinhas(lista).forEach((l) => linhas.push(...quebrar(l, larg, t, FONTE_CARIMBO, true)));
+      if ((linhas.length + 1.2) * t * ALTURA_LINHA <= alt) break;
+    }
+    t = Math.max(4, t);
+    return `<div class="fp-lista-t" style="font-size:${t}pt">ITENS</div><div class="fp-lista-l" style="font-size:${t}pt">${esc(linhas.join("\n"))}</div>`;
+  }
+
   // ── Uma folha em HTML (posições em pt, como no modelo) ──
   function htmlFolha(m, d, ult) {
     const W = m.W, H = m.H;
@@ -225,6 +245,11 @@
       const aj = ajustar(valor, e - a, f - b, c.tam, c.tam <= 8 ? 5 : 6, FONTE_CARIMBO);   // células estreitas (vertical) descem até 5 pt antes de cortar
       html += `<div class="abs val" style="left:${a}pt;top:${b}pt;width:${e - a}pt;height:${f - b}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
     });
+    // vários itens na mesma folha: a lista fica por cima de tudo
+    if (d.lista && d.lista.length > 1) {
+      const p = d.listaPos || listaPadrao(m, d.lista);
+      html += `<div class="abs fp-lista" style="left:${p.x}pt;top:${p.y}pt;width:${p.w}pt;height:${p.h}pt">${listaInner(d.lista, p.w, p.h)}</div>`;
+    }
     return html + "</section>";
   }
 
@@ -246,6 +271,9 @@
       .proj { display: flex; align-items: center; justify-content: center; }
       .proj img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
       .fp-imagem { max-width: none; max-height: none; }
+      .fp-lista { background: #fff; border: 0.5pt solid #000; padding: 3pt 4pt; overflow: hidden; font-family: ${FONTE_CARIMBO}; color: #000; box-sizing: border-box; }
+      .fp-lista-t { font-weight: 700; line-height: ${ALTURA_LINHA}; }
+      .fp-lista-l { white-space: pre; line-height: ${ALTURA_LINHA}; }
       @media screen { body { background: #e5e7eb; } .pag { margin: 12px auto; box-shadow: 0 2px 10px rgba(0,0,0,.25); } }
       @media print { .pag { margin: 0; box-shadow: none; } }`;
     const n = folhas.length;
@@ -344,28 +372,32 @@
   }
   const arred = (p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), w: +p.w.toFixed(1), h: +p.h.toFixed(1) });
 
-  // folha: dados já montados (sem imagem/pos). Devolve a posição escolhida, ou null se cancelou.
-  async function preVisualizar(chave, m, folha, cabecalho, imagem, posInicial, titulo) {
-    const nat = await tamanhoImagem(imagem);
-    let pos = Object.assign({}, posInicial || encaixar(m, nat));
-    const ratio = nat.w / nat.h;
+  // folha: dados já montados (sem imagem/lista). Devolve { img, lista } com as posições escolhidas, ou null se cancelou.
+  async function preVisualizar(chave, m, folha, cabecalho, imagem, posImg, lista, posLista, titulo) {
+    const nat = imagem ? await tamanhoImagem(imagem) : null;
+    const objs = [];
+    if (imagem) objs.push({ tipo: "img", sel: ".fp-imagem", pos: Object.assign({}, posImg || encaixar(m, nat)), ratio: nat.w / nat.h, cor: "#2563eb" });
+    if (lista && lista.length > 1) objs.push({ tipo: "lista", sel: ".fp-lista", pos: Object.assign({}, posLista || listaPadrao(m, lista)), cor: "#16a34a" });
+    if (!objs.length) return null;
+    const oImg = objs.find((o) => o.tipo === "img"), oLista = objs.find((o) => o.tipo === "lista");
     const logo = await logoDataUrl();
-    const html = montarHtml(chave, [Object.assign({}, folha, { imagem, pos })], logo, cabecalho, false);
+    const html = montarHtml(chave, [Object.assign({}, folha, { imagem, pos: oImg ? oImg.pos : null, lista, listaPos: oLista ? oLista.pos : null })], logo, cabecalho, false);
 
     return new Promise((resolver) => {
       const ov = document.createElement("div");
       ov.id = "popup-folha-previa";
       ov.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.75);z-index:100000;display:flex;flex-direction:column;font-family:Inter,Arial,sans-serif;";
       const bt = (id, txt, cor, fundo) => `<button type="button" id="${id}" style="border:${fundo ? "none" : "1px solid #d1d5db"};background:${fundo || "#fff"};color:${cor};padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;">${txt}</button>`;
+      const ajuda = [oImg ? "<b style='color:#2563eb'>imagem</b> (sempre atrás da moldura e do carimbo)" : "", oLista ? "<b style='color:#16a34a'>lista dos itens</b>" : ""].filter(Boolean).join(" e ");
       ov.innerHTML = `
         <div style="background:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;">
           <div style="flex:1 1 260px;min-width:0;">
             <div style="font-weight:700;font-size:15px;color:#111827;">${esc(titulo)}</div>
-            <div style="font-size:12px;color:#4b5563;">Arraste a imagem para mover · puxe um canto para mudar o tamanho · roda do mouse para zoom. A imagem fica sempre atrás da moldura e do carimbo.</div>
+            <div style="font-size:12px;color:#4b5563;">Arraste para mover e puxe um canto para mudar o tamanho: ${ajuda}.${oImg ? " Roda do mouse: zoom da imagem." : ""}</div>
           </div>
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#111827;"><input type="checkbox" id="fpv-prop" checked> Manter proporção</label>
-          <span id="fpv-tam" style="font-size:12px;color:#6b7280;min-width:90px;"></span>
-          ${bt("fpv-encaixar", "Encaixar na moldura", "#111827")}
+          ${oImg ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#111827;"><input type="checkbox" id="fpv-prop" checked> Manter proporção</label>
+          <span id="fpv-tam" style="font-size:12px;color:#6b7280;min-width:90px;"></span>${bt("fpv-encaixar", "Encaixar na moldura", "#111827")}` : ""}
+          ${oLista ? bt("fpv-lista-pad", "Lista no padrão", "#111827") : ""}
           ${bt("fpv-cancelar", "Cancelar", "#111827")}
           ${bt("fpv-aplicar", "Aplicar", "#fff", "#b45309")}
         </div>
@@ -393,82 +425,130 @@
       const tecla = (e) => { if (e.key === "Escape") sair(null); };
       document.addEventListener("keydown", tecla);
       ov.querySelector("#fpv-cancelar").onclick = () => sair(null);
-      ov.querySelector("#fpv-aplicar").onclick = () => sair(arred(pos));
+      ov.querySelector("#fpv-aplicar").onclick = () => sair({ img: oImg ? arred(oImg.pos) : undefined, lista: oLista ? arred(oLista.pos) : undefined });
 
       frame.onload = () => {
         const doc = frame.contentDocument;
         const st = doc.createElement("style");
-        // na pré-visualização só a imagem e as alças recebem o mouse; o resto (moldura, textos) fica "transparente" ao clique
+        // na pré-visualização só a imagem, a lista e as alças recebem o mouse; o resto (moldura, textos) fica "transparente" ao clique
         st.textContent = `html,body{overflow:hidden;background:#fff!important}.pag{margin:0!important;box-shadow:none!important}
-          .pag *{pointer-events:none}.pag .fp-imagem{pointer-events:auto;cursor:move;user-select:none;-webkit-user-drag:none}
-          .fp-caixa{position:absolute;border:1.5px dashed #2563eb;pointer-events:none;z-index:50}
-          .fp-alca{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #2563eb;border-radius:3px;pointer-events:auto;z-index:51}`;
+          .pag *{pointer-events:none}.pag .fp-imagem,.pag .fp-lista{pointer-events:auto;cursor:move;user-select:none;-webkit-user-drag:none}
+          .fp-caixa{position:absolute;border:1.5px dashed;pointer-events:none;z-index:50}
+          .fp-alca{position:absolute;width:12px;height:12px;background:#fff;border:2px solid;border-radius:3px;pointer-events:auto;z-index:51}`;
         doc.head.appendChild(st);
-        const img = doc.querySelector(".fp-imagem");
         const pag = doc.querySelector(".pag");
-        if (!img || !pag) return;
-        img.draggable = false;
-        const caixa = doc.createElement("div"); caixa.className = "fp-caixa"; pag.appendChild(caixa);
-        const cantos = [[-1, -1, "nwse-resize"], [1, -1, "nesw-resize"], [-1, 1, "nesw-resize"], [1, 1, "nwse-resize"]].map(([sx, sy, cur]) => {
-          const a = doc.createElement("div"); a.className = "fp-alca"; a.style.cursor = cur; a.dataset.sx = sx; a.dataset.sy = sy; pag.appendChild(a); return a;
-        });
+        if (!pag) return;
         const tamInfo = ov.querySelector("#fpv-tam");
-        const desenhar = () => {
-          img.style.left = pos.x + "pt"; img.style.top = pos.y + "pt"; img.style.width = pos.w + "pt"; img.style.height = pos.h + "pt";
-          Object.assign(caixa.style, { left: pos.x + "pt", top: pos.y + "pt", width: pos.w + "pt", height: pos.h + "pt" });
-          cantos.forEach((a) => {
-            a.style.left = `calc(${pos.x + (a.dataset.sx > 0 ? pos.w : 0)}pt - 6px)`;
-            a.style.top = `calc(${pos.y + (a.dataset.sy > 0 ? pos.h : 0)}pt - 6px)`;
+        objs.forEach((o) => {
+          o.el = doc.querySelector(o.sel);
+          if (o.tipo === "img" && o.el) o.el.draggable = false;
+          o.caixa = doc.createElement("div"); o.caixa.className = "fp-caixa"; o.caixa.style.borderColor = o.cor; pag.appendChild(o.caixa);
+          o.cantos = [[-1, -1, "nwse-resize"], [1, -1, "nesw-resize"], [-1, 1, "nesw-resize"], [1, 1, "nwse-resize"]].map(([sx, sy, cur]) => {
+            const a = doc.createElement("div"); a.className = "fp-alca"; a.style.cursor = cur; a.style.borderColor = o.cor; a.dataset.sx = sx; a.dataset.sy = sy; pag.appendChild(a); return a;
           });
-          const enc = encaixar(m, nat);
-          tamInfo.textContent = "Tamanho: " + Math.round((pos.w / enc.w) * 100) + "%";
+        });
+        const desenhar = (o) => {
+          const p = o.pos;
+          if (o.el) Object.assign(o.el.style, { left: p.x + "pt", top: p.y + "pt", width: p.w + "pt", height: p.h + "pt" });
+          if (o.tipo === "lista" && o.el) o.el.innerHTML = listaInner(lista, p.w, p.h);     // refaz as linhas para caber no novo tamanho
+          Object.assign(o.caixa.style, { left: p.x + "pt", top: p.y + "pt", width: p.w + "pt", height: p.h + "pt" });
+          o.cantos.forEach((a) => {
+            a.style.left = `calc(${p.x + (a.dataset.sx > 0 ? p.w : 0)}pt - 6px)`;
+            a.style.top = `calc(${p.y + (a.dataset.sy > 0 ? p.h : 0)}pt - 6px)`;
+          });
+          if (o.tipo === "img" && tamInfo) tamInfo.textContent = "Tamanho: " + Math.round((p.w / encaixar(m, nat).w) * 100) + "%";
         };
-        desenhar();
+        objs.forEach(desenhar);
         const pt = (e) => ({ x: e.clientX / PX, y: e.clientY / PX });   // dentro do iframe: px sem a escala → pt
         const prop = ov.querySelector("#fpv-prop");
         const MIN = 15;
 
         let arr = null;                                    // arrasto em andamento
-        img.addEventListener("pointerdown", (e) => {
-          e.preventDefault(); img.setPointerCapture(e.pointerId);
-          const p = pt(e); arr = { tipo: "mover", ox: p.x - pos.x, oy: p.y - pos.y, alvo: img };
+        objs.forEach((o) => {
+          if (o.el) o.el.addEventListener("pointerdown", (e) => {
+            e.preventDefault(); o.el.setPointerCapture(e.pointerId);
+            const p = pt(e); arr = { o, tipo: "mover", ox: p.x - o.pos.x, oy: p.y - o.pos.y };
+          });
+          o.cantos.forEach((a) => a.addEventListener("pointerdown", (e) => {
+            e.preventDefault(); e.stopPropagation(); a.setPointerCapture(e.pointerId);
+            const sx = +a.dataset.sx, sy = +a.dataset.sy, p = o.pos;
+            // canto oposto fica parado
+            arr = { o, tipo: "tam", sx, sy, ax: sx > 0 ? p.x : p.x + p.w, ay: sy > 0 ? p.y : p.y + p.h };
+          }));
         });
-        cantos.forEach((a) => a.addEventListener("pointerdown", (e) => {
-          e.preventDefault(); e.stopPropagation(); a.setPointerCapture(e.pointerId);
-          const sx = +a.dataset.sx, sy = +a.dataset.sy;
-          // canto oposto fica parado
-          arr = { tipo: "tam", sx, sy, ax: sx > 0 ? pos.x : pos.x + pos.w, ay: sy > 0 ? pos.y : pos.y + pos.h, alvo: a };
-        }));
         doc.addEventListener("pointermove", (e) => {
           if (!arr) return;
-          const p = pt(e);
+          const p = pt(e), o = arr.o, pos = o.pos;
           if (arr.tipo === "mover") { pos.x = p.x - arr.ox; pos.y = p.y - arr.oy; }
           else {
             let w = Math.max(MIN, (p.x - arr.ax) * arr.sx), h = Math.max(MIN, (p.y - arr.ay) * arr.sy);
-            if (prop.checked) { if (w / h > ratio) h = w / ratio; else w = h * ratio; }
+            if (o.tipo === "img" && prop && prop.checked) { if (w / h > o.ratio) h = w / o.ratio; else w = h * o.ratio; }
             pos.w = w; pos.h = h;
             pos.x = arr.sx > 0 ? arr.ax : arr.ax - w;
             pos.y = arr.sy > 0 ? arr.ay : arr.ay - h;
           }
-          desenhar();
+          desenhar(o);
         });
         const soltar = () => { arr = null; };
         doc.addEventListener("pointerup", soltar); doc.addEventListener("pointercancel", soltar);
-        // roda do mouse: zoom em volta do cursor (mantém a proporção atual)
-        doc.addEventListener("wheel", (e) => {
+        // roda do mouse: zoom da imagem em volta do cursor (mantém a proporção atual)
+        if (oImg) doc.addEventListener("wheel", (e) => {
           e.preventDefault();
           const f = e.deltaY < 0 ? 1.08 : 1 / 1.08;
-          const p = pt(e);
+          const p = pt(e), pos = oImg.pos;
           const w = Math.max(MIN, pos.w * f), k = w / pos.w;
           pos.x = p.x - (p.x - pos.x) * k; pos.y = p.y - (p.y - pos.y) * k;
           pos.w = w; pos.h = pos.h * k;
-          desenhar();
+          desenhar(oImg);
         }, { passive: false });
-        prop.onchange = () => { if (prop.checked) { pos.h = pos.w / ratio; desenhar(); } };
-        ov.querySelector("#fpv-encaixar").onclick = () => { pos = encaixar(m, nat); desenhar(); };
+        if (prop) prop.onchange = () => { if (prop.checked) { oImg.pos.h = oImg.pos.w / oImg.ratio; desenhar(oImg); } };
+        const enc = ov.querySelector("#fpv-encaixar");
+        if (enc) enc.onclick = () => { oImg.pos = encaixar(m, nat); desenhar(oImg); };
+        const lp = ov.querySelector("#fpv-lista-pad");
+        if (lp) lp.onclick = () => { oLista.pos = listaPadrao(m, lista); desenhar(oLista); };
       };
       frame.srcdoc = html;
     });
+  }
+
+  // ── Baixar em PDF ou imagem (PNG): desenha cada folha num canvas (html2canvas) e, no PDF, junta as folhas (jsPDF) ──
+  async function carregarScript(src, pronto) {
+    if (pronto()) return;
+    await new Promise((ok, erro) => {
+      const s = document.createElement("script"); s.src = src; s.onload = ok;
+      s.onerror = () => erro(new Error("Não consegui carregar " + src.split("/").pop() + ". Confira a internet."));
+      document.head.appendChild(s);
+    });
+  }
+  const baixarBlob = (blob, nome) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  async function exportarFolhas(html, m, saida, nome) {
+    await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
+    if (saida === "pdf") await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
+    const fr = document.createElement("iframe");
+    fr.style.cssText = `position:fixed;left:-20000px;top:0;width:${Math.ceil(m.W * 96 / 72) + 20}px;height:${Math.ceil(m.H * 96 / 72) + 20}px;border:0;`;
+    document.body.appendChild(fr);
+    try {
+      await new Promise((ok) => { fr.onload = ok; fr.srcdoc = html; });
+      const doc = fr.contentDocument;
+      const st = doc.createElement("style"); st.textContent = "body{background:#fff!important}.pag{margin:0!important;box-shadow:none!important}"; doc.head.appendChild(st);
+      await Promise.all(Array.from(doc.images).map((i) => (i.complete ? 1 : new Promise((r) => { i.onload = i.onerror = r; }))));
+      if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
+      const pags = Array.from(doc.querySelectorAll(".pag"));
+      const canvases = [];
+      for (const p of pags) canvases.push(await window.html2canvas(p, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, logging: false }));
+      if (saida === "png") {
+        for (let i = 0; i < canvases.length; i++) {
+          const blob = await new Promise((r) => canvases[i].toBlob(r, "image/png"));
+          baixarBlob(blob, nome + (canvases.length > 1 ? " - folha " + String(i + 1).padStart(2, "0") : "") + ".png");
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      } else {
+        const ori = m.paisagem ? "landscape" : "portrait";
+        const pdf = new window.jspdf.jsPDF({ orientation: ori, unit: "pt", format: "a4" });
+        canvases.forEach((c, i) => { if (i) pdf.addPage("a4", ori); pdf.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, m.W, m.H); });
+        pdf.save(nome + ".pdf");
+      }
+    } finally { fr.remove(); }
   }
 
   // ── Janelas: 1) escolher o modelo  2) quantidade de folhas e dados de cada uma ──
@@ -527,7 +607,11 @@
         <input type="number" id="fp-qtd" min="1" max="30" value="1" style="${ESTILO_IN}width:80px;"></label>
       <div id="fp-folhas" style="display:flex;flex-direction:column;gap:12px;max-height:55vh;overflow-y:auto;padding-right:4px;"></div>
       <div id="fp-erro" style="color:#b91c1c;font-size:12px;margin-top:10px;display:none;"></div>
-      <div style="display:flex;gap:10px;margin-top:16px;">
+      <div style="display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:13px;color:#111827;margin-top:14px;">
+        <b>Baixar como</b>
+        ${[["pdf", "PDF"], ["png", "Imagem (PNG)"], ["imprimir", "Imprimir"]].map(([v, t]) => `<label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="fp-saida" value="${v}" ${(localStorage.getItem("fp_saida") || "pdf") === v ? "checked" : ""}> ${t}</label>`).join("")}
+      </div>
+      <div style="display:flex;gap:10px;margin-top:12px;">
         <button type="button" id="fp-voltar" style="flex:1;border:1px solid #d1d5db;background:#fff;color:#111827;padding:12px;border-radius:12px;cursor:pointer;font-weight:600;">Voltar</button>
         <button type="button" id="fp-gerar" style="flex:2;border:none;background:#b45309;color:#fff;padding:12px;border-radius:12px;cursor:pointer;font-weight:700;">Gerar folhas</button>
       </div>`;
@@ -537,13 +621,25 @@
     const lista = j.box.querySelector("#fp-folhas");
     const itens = itensDoPedido();
     const campo = (rot, id, ph, valor, tipo) => `<label style="display:block;font-size:11px;color:#4b5563;">${rot}<input type="${tipo || "text"}" data-c="${id}" placeholder="${esc(ph)}" value="${esc(valor || "")}" style="${ESTILO_IN}margin-top:3px;"></label>`;
-    const opcoes = itens.map((it) => `<option value="${it.item}">${String(it.item).padStart(2, "0")} · ${esc(it.nome)}${it.area ? " (" + esc(it.area) + ")" : ""}</option>`).join("");
-    // escolher o item do pedido preenche item, nome, área e prazo (continuam editáveis)
-    const preencher = (div, it, folhaNum) => {
+    const opcoes = itens.map((it) => `<label style="display:flex;gap:6px;align-items:flex-start;font-size:12px;color:#111827;padding:2px 0;cursor:pointer;"><input type="checkbox" data-item="${esc(it.item)}" style="margin-top:2px;"> <span><b>${String(it.item).padStart(2, "0")}</b> · ${esc(it.nome)}${it.area ? ` <span style="color:#6b7280">(${esc(it.area)})</span>` : ""}</span></label>`).join("");
+    const selecionados = (div) => itens.filter((it) => div.querySelector(`[data-item="${it.item}"]`)?.checked);
+    const nn = (it) => String(it.item).padStart(2, "0");
+    const unicos = (l) => [...new Set(l.filter(Boolean))];
+    // os itens marcados preenchem item, nome, área e prazo (continuam editáveis); com vários, a folha leva a lista deles
+    const preencher = (div, folhaNum) => {
+      const sel = selecionados(div);
       const set = (c, v) => { const el = div.querySelector(`[data-c="${c}"]`); if (el) el.value = v || ""; };
-      const nn = it ? String(it.item).padStart(2, "0") : "";
-      set("item", it ? "ITEM " + nn : (m === MODELOS.com ? "ITEM " + String(folhaNum).padStart(2, "0") : ""));
-      set("itens", it ? "ITENS " + nn : "ITENS");
+      if (sel.length > 1) {
+        set("item", "ITENS " + sel.map(nn).join(", "));
+        set("itens", "ITENS " + sel.map(nn).join(", "));
+        set("itemNome", "");
+        set("area", unicos(sel.map((x) => x.area)).join(", "));
+        set("prazo", unicos(sel.map((x) => prazoTexto(x.prazo))).join(" / "));
+        return;
+      }
+      const it = sel[0];
+      set("item", it ? "ITEM " + nn(it) : (m === MODELOS.com ? "ITEM " + String(folhaNum).padStart(2, "0") : ""));
+      set("itens", it ? "ITENS " + nn(it) : "ITENS");
       set("itemNome", it ? it.nome : "");
       set("area", it ? it.area : "");
       set("prazo", it ? prazoTexto(it.prazo) : "");
@@ -565,10 +661,10 @@
           </div>
           <div data-c="ajuste" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:#4b5563;margin:-2px 0 8px;">
             <span data-c="ajusteTxt"></span>
-            <button type="button" data-c="ajustar" style="border:1px solid #b45309;background:#fff;color:#b45309;padding:5px 10px;border-radius:8px;cursor:pointer;font-weight:700;font-size:12px;">Ajustar imagem na folha</button>
+            <button type="button" data-c="ajustar" style="border:1px solid #b45309;background:#fff;color:#b45309;padding:5px 10px;border-radius:8px;cursor:pointer;font-weight:700;font-size:12px;">Ajustar na folha</button>
           </div>
-          <label style="display:block;font-size:11px;color:#4b5563;margin-bottom:8px;">Item do pedido (numeração do PDV)
-            <select data-c="itemSel" style="${ESTILO_IN}margin-top:3px;"><option value="">${itens.length ? "Sem vincular a um item" : "Nenhum item encontrado no pedido"}</option>${opcoes}</select></label>
+          <div style="font-size:11px;color:#4b5563;margin-bottom:8px;">Itens do pedido (numeração do PDV) · marque um ou vários
+            <div data-c="itensBox" style="margin-top:3px;border:1px solid #d1d5db;border-radius:8px;max-height:132px;overflow-y:auto;padding:4px 8px;resize:vertical;">${itens.length ? opcoes : `<div style="color:#6b7280;font-size:12px;padding:2px 0;">Nenhum item encontrado no pedido</div>`}</div></div>
           <div style="${dois}margin-bottom:8px;">
             ${m.campos.includes("itens") ? campo("Itens (texto no alto)", "itens", "ITENS") : campo("Item (texto no alto)", "item", "ITEM 01")}
             ${campo("Nome do item", "itemNome", "nome como no PDV")}
@@ -586,29 +682,33 @@
             ${campo("Data do desenho", "dataDesenho", "", herda("dataDesenho") || hojeISO(), "date")}
           </div>`;
         lista.appendChild(div);
-        const sel = div.querySelector('[data-c="itemSel"]');
-        sel.onchange = () => preencher(div, itens.find((x) => String(x.item) === sel.value), i + 1);
-        if (itens[i]) sel.value = String(itens[i].item);          // a folha n começa vinculada ao item n do pedido
-        preencher(div, itens[i], i + 1);
+        if (itens[i]) div.querySelector(`[data-item="${itens[i].item}"]`).checked = true;   // a folha n começa com o item n do pedido
+        preencher(div, i + 1);
 
         // escolher a imagem/PDF (ou trocar a página do PDF) abre a pré-visualização da folha para ajustar a imagem
         const arqIn = div.querySelector('[data-c="arquivo"]');
         const pagIn = div.querySelector('[data-c="pagina"]');
         const caixaAj = div.querySelector('[data-c="ajuste"]'), txtAj = div.querySelector('[data-c="ajusteTxt"]');
         const mostrarAjuste = () => {
-          caixaAj.style.display = div._img ? "flex" : "none";
-          txtAj.textContent = div._pos ? "✓ Imagem ajustada na folha." : "Imagem encaixada na moldura (padrão).";
+          const varios = selecionados(div).length > 1;
+          caixaAj.style.display = div._img || varios ? "flex" : "none";
+          const partes = [];
+          if (div._img) partes.push(div._pos ? "✓ imagem ajustada" : "imagem encaixada na moldura");
+          if (varios) partes.push(div._listaPos ? "✓ lista dos itens ajustada" : "lista dos itens no canto da moldura");
+          txtAj.textContent = partes.length ? partes[0][0].toUpperCase() + partes.join(" · ").slice(1) + "." : "";
         };
         const abrirPrevia = async () => {
-          if (!div._img) return;
+          const sel = selecionados(div);
+          if (!div._img && sel.length < 2) return;
           const erro = j.box.querySelector("#fp-erro");
           try {
             const folha = Object.assign(lerFolha(div), { folha: String(i + 1).padStart(2, "0") + "/" + String(lista.children.length).padStart(2, "0") });
-            const res = await preVisualizar(chave, m, folha, d, div._img, div._pos, `Pré-visualização · ${m.nome} · Folha ${String(i + 1).padStart(2, "0")}`);
-            if (res) div._pos = res;
+            const res = await preVisualizar(chave, m, folha, d, div._img, div._pos, sel.length > 1 ? sel : null, div._listaPos, `Pré-visualização · ${m.nome} · Folha ${String(i + 1).padStart(2, "0")}`);
+            if (res) { if (res.img) div._pos = res.img; if (res.lista) div._listaPos = res.lista; }
             mostrarAjuste();
           } catch (e) { erro.textContent = e.message || "Não consegui abrir a pré-visualização."; erro.style.display = "block"; }
         };
+        div.querySelectorAll("[data-item]").forEach((cb) => cb.addEventListener("change", () => { preencher(div, i + 1); mostrarAjuste(); }));
         const carregarArquivo = async () => {
           const erro = j.box.querySelector("#fp-erro");
           erro.style.display = "none";
@@ -651,29 +751,42 @@
         if (lc.length) cortes.push(`Folha ${String(i + 1).padStart(2, "0")}: ${lc.join(", ")}`);
       });
       if (cortes.length && !confirm("Estes textos são longos demais e vão sair cortados com “…”:\n\n" + cortes.join("\n") + "\n\nGerar assim mesmo?")) return;
-      // a janela de impressão abre já (dentro do clique), senão o navegador bloqueia
-      const w = window.open("", "_blank");
-      if (!w) { erro.textContent = "O navegador bloqueou a janela. Libere pop-ups para este site e tente de novo."; erro.style.display = "block"; return; }
-      w.document.write("<p style='font-family:Arial;padding:24px'>Gerando as folhas…</p>");
+      const saida = j.box.querySelector('input[name="fp-saida"]:checked')?.value || "pdf";
+      try { localStorage.setItem("fp_saida", saida); } catch (_) {}
+      // imprimir: a janela abre já (dentro do clique), senão o navegador bloqueia
+      let w = null;
+      if (saida === "imprimir") {
+        w = window.open("", "_blank");
+        if (!w) { erro.textContent = "O navegador bloqueou a janela. Libere pop-ups para este site e tente de novo."; erro.style.display = "block"; return; }
+        w.document.write("<p style='font-family:Arial;padding:24px'>Gerando as folhas…</p>");
+      }
       btn.disabled = true; btn.textContent = "Gerando…";
       try {
         const folhas = [];
         for (const div of Array.from(lista.children)) {
           const arq = div.querySelector('[data-c="arquivo"]').files[0];
-          const itemNum = (div.querySelector('[data-c="itemSel"]')?.value || "").trim();
+          const sel = selecionados(div);
+          const itemNum = sel.length === 1 ? String(sel[0].item) : "";      // vários itens: o QR abre o pedido
           // QR do item: abre o pedido (e o item) no Sistema de Produção
           const link = d.pedido ? URL_PRODUCAO + "?pedido=" + encodeURIComponent(d.pedido) + (itemNum ? "&item=" + itemNum : "") : "";
           const imagem = div._img || (arq ? await projetoParaImagem(arq, div.querySelector('[data-c="pagina"]').value) : "");
           folhas.push(Object.assign(lerFolha(div), {
             imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
+            lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
             qr: link ? await qrSvg(link) : "",
           }));
         }
-        const html = montarHtml(chave, folhas, await logoDataUrl(), d, true);
-        w.document.open(); w.document.write(html); w.document.close();
+        const logo = await logoDataUrl();
+        if (saida === "imprimir") {
+          const html = montarHtml(chave, folhas, logo, d, true);
+          w.document.open(); w.document.write(html); w.document.close();
+        } else {
+          const nome = ("Folha de projeto - " + m.nome + (d.pedido ? " - Pedido " + d.pedido : "")).replace(/[\\/:*?"<>|]+/g, "-");
+          await exportarFolhas(montarHtml(chave, folhas, logo, d, false), m, saida, nome);
+        }
         j.fechar();
       } catch (e) {
-        w.close();
+        if (w) w.close();
         erro.textContent = e.message || "Não consegui gerar as folhas.";
         erro.style.display = "block";
         btn.disabled = false; btn.textContent = "Gerar folhas";
