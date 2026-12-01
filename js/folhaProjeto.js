@@ -161,13 +161,18 @@
     m.linhas.forEach(([a, b, c, e]) => { svg += `<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="#000" stroke-width="0.5"/>`; });
 
     let html = `<section class="pag${ult ? " ultima" : ""}" style="width:${(W - 0.09).toFixed(2)}pt;height:${(H - 0.09).toFixed(2)}pt">`;
-    html += `<svg class="abs" style="left:0;top:0" width="${W}pt" height="${H}pt" viewBox="0 0 ${W} ${H}">${svg}</svg>`;
 
-    // projeto dentro da moldura (cabe inteiro, centralizado)
+    // projeto: vem primeiro para ficar sempre ATRÁS da moldura, do carimbo e dos textos.
+    // Com posição ajustada na pré-visualização (d.pos, em pt) vai exatamente ali; sem ela, cabe inteiro e centralizado na moldura.
     if (d.imagem) {
-      const [a, b, c, e] = m.area;
-      html += `<div class="abs proj" style="left:${a}pt;top:${b}pt;width:${c - a}pt;height:${e - b}pt"><img src="${d.imagem}" alt=""></div>`;
+      const p = d.pos;
+      if (p) html += `<img class="abs fp-imagem" src="${d.imagem}" alt="" style="left:${p.x}pt;top:${p.y}pt;width:${p.w}pt;height:${p.h}pt">`;
+      else {
+        const [a, b, c, e] = m.area;
+        html += `<div class="abs proj" style="left:${a}pt;top:${b}pt;width:${c - a}pt;height:${e - b}pt"><img src="${d.imagem}" alt=""></div>`;
+      }
     }
+    html += `<svg class="abs" style="left:0;top:0" width="${W}pt" height="${H}pt" viewBox="0 0 ${W} ${H}">${svg}</svg>`;
 
     // logo
     const [lx, ly, lx1, ly1] = m.logo;
@@ -240,11 +245,12 @@
       .val.esq { justify-content: flex-start; text-align: left; }
       .proj { display: flex; align-items: center; justify-content: center; }
       .proj img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+      .fp-imagem { max-width: none; max-height: none; }
       @media screen { body { background: #e5e7eb; } .pag { margin: 12px auto; box-shadow: 0 2px 10px rgba(0,0,0,.25); } }
       @media print { .pag { margin: 0; box-shadow: none; } }`;
     const n = folhas.length;
     const corpo = folhas.map((f, i) => htmlFolha(m, Object.assign({}, cabecalho, f, {
-      logo, folha: String(i + 1).padStart(2, "0") + "/" + String(n).padStart(2, "0"),
+      logo, folha: f.folha || String(i + 1).padStart(2, "0") + "/" + String(n).padStart(2, "0"),
     }), i === n - 1)).join("");
     const script = autoImprimir
       ? `<script>window.addEventListener("load",function(){var im=[].slice.call(document.images);Promise.all(im.map(function(i){return i.complete?1:new Promise(function(r){i.onload=i.onerror=r;});})).then(function(){setTimeout(function(){window.print();},400);});});<\/script>`
@@ -325,6 +331,144 @@
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c},${r}h1v1h-1z`;
       return `<svg viewBox="-1 -1 ${n + 2} ${n + 2}" width="100%" height="100%" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><path d="${p}" fill="#000"/></svg>`;
     } catch (_) { return ""; }       // sem internet para carregar a biblioteca do QR: a folha sai sem QR
+  }
+
+  // ── Pré-visualização: mostra a folha e deixa mover/redimensionar o projeto à vontade (sempre atrás dos elementos) ──
+  const tamanhoImagem = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => ok({ w: 1, h: 1 }); im.src = src; });
+  // posição padrão: cabe inteira e centralizada na moldura do projeto (igual à folha sem ajuste)
+  function encaixar(m, nat) {
+    const [a, b, c, e] = m.area;
+    const s = Math.min((c - a) / nat.w, (e - b) / nat.h);
+    const w = nat.w * s, h = nat.h * s;
+    return { x: a + (c - a - w) / 2, y: b + (e - b - h) / 2, w, h };
+  }
+  const arred = (p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), w: +p.w.toFixed(1), h: +p.h.toFixed(1) });
+
+  // folha: dados já montados (sem imagem/pos). Devolve a posição escolhida, ou null se cancelou.
+  async function preVisualizar(chave, m, folha, cabecalho, imagem, posInicial, titulo) {
+    const nat = await tamanhoImagem(imagem);
+    let pos = Object.assign({}, posInicial || encaixar(m, nat));
+    const ratio = nat.w / nat.h;
+    const logo = await logoDataUrl();
+    const html = montarHtml(chave, [Object.assign({}, folha, { imagem, pos })], logo, cabecalho, false);
+
+    return new Promise((resolver) => {
+      const ov = document.createElement("div");
+      ov.id = "popup-folha-previa";
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.75);z-index:100000;display:flex;flex-direction:column;font-family:Inter,Arial,sans-serif;";
+      const bt = (id, txt, cor, fundo) => `<button type="button" id="${id}" style="border:${fundo ? "none" : "1px solid #d1d5db"};background:${fundo || "#fff"};color:${cor};padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;">${txt}</button>`;
+      ov.innerHTML = `
+        <div style="background:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;">
+          <div style="flex:1 1 260px;min-width:0;">
+            <div style="font-weight:700;font-size:15px;color:#111827;">${esc(titulo)}</div>
+            <div style="font-size:12px;color:#4b5563;">Arraste a imagem para mover · puxe um canto para mudar o tamanho · roda do mouse para zoom. A imagem fica sempre atrás da moldura e do carimbo.</div>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#111827;"><input type="checkbox" id="fpv-prop" checked> Manter proporção</label>
+          <span id="fpv-tam" style="font-size:12px;color:#6b7280;min-width:90px;"></span>
+          ${bt("fpv-encaixar", "Encaixar na moldura", "#111827")}
+          ${bt("fpv-cancelar", "Cancelar", "#111827")}
+          ${bt("fpv-aplicar", "Aplicar", "#fff", "#b45309")}
+        </div>
+        <div id="fpv-palco" style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;">
+          <div id="fpv-moldura" style="position:relative;box-shadow:0 6px 30px rgba(0,0,0,.4);background:#fff;">
+            <iframe id="fpv-frame" style="position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff;"></iframe>
+          </div>
+        </div>`;
+      document.body.appendChild(ov);
+
+      const PX = 96 / 72;                                    // pt → px
+      const largPx = m.W * PX, altPx = m.H * PX;
+      const palco = ov.querySelector("#fpv-palco"), moldura = ov.querySelector("#fpv-moldura"), frame = ov.querySelector("#fpv-frame");
+      frame.style.width = largPx + "px"; frame.style.height = altPx + "px";
+      const escalar = () => {
+        const s = Math.min((palco.clientWidth - 32) / largPx, (palco.clientHeight - 32) / altPx);
+        const e = Math.max(0.2, s);
+        frame.style.transform = `scale(${e})`;
+        moldura.style.width = largPx * e + "px"; moldura.style.height = altPx * e + "px";
+      };
+      window.addEventListener("resize", escalar);
+      escalar();
+
+      const sair = (res) => { window.removeEventListener("resize", escalar); document.removeEventListener("keydown", tecla); ov.remove(); resolver(res); };
+      const tecla = (e) => { if (e.key === "Escape") sair(null); };
+      document.addEventListener("keydown", tecla);
+      ov.querySelector("#fpv-cancelar").onclick = () => sair(null);
+      ov.querySelector("#fpv-aplicar").onclick = () => sair(arred(pos));
+
+      frame.onload = () => {
+        const doc = frame.contentDocument;
+        const st = doc.createElement("style");
+        // na pré-visualização só a imagem e as alças recebem o mouse; o resto (moldura, textos) fica "transparente" ao clique
+        st.textContent = `html,body{overflow:hidden;background:#fff!important}.pag{margin:0!important;box-shadow:none!important}
+          .pag *{pointer-events:none}.pag .fp-imagem{pointer-events:auto;cursor:move;user-select:none;-webkit-user-drag:none}
+          .fp-caixa{position:absolute;border:1.5px dashed #2563eb;pointer-events:none;z-index:50}
+          .fp-alca{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #2563eb;border-radius:3px;pointer-events:auto;z-index:51}`;
+        doc.head.appendChild(st);
+        const img = doc.querySelector(".fp-imagem");
+        const pag = doc.querySelector(".pag");
+        if (!img || !pag) return;
+        img.draggable = false;
+        const caixa = doc.createElement("div"); caixa.className = "fp-caixa"; pag.appendChild(caixa);
+        const cantos = [[-1, -1, "nwse-resize"], [1, -1, "nesw-resize"], [-1, 1, "nesw-resize"], [1, 1, "nwse-resize"]].map(([sx, sy, cur]) => {
+          const a = doc.createElement("div"); a.className = "fp-alca"; a.style.cursor = cur; a.dataset.sx = sx; a.dataset.sy = sy; pag.appendChild(a); return a;
+        });
+        const tamInfo = ov.querySelector("#fpv-tam");
+        const desenhar = () => {
+          img.style.left = pos.x + "pt"; img.style.top = pos.y + "pt"; img.style.width = pos.w + "pt"; img.style.height = pos.h + "pt";
+          Object.assign(caixa.style, { left: pos.x + "pt", top: pos.y + "pt", width: pos.w + "pt", height: pos.h + "pt" });
+          cantos.forEach((a) => {
+            a.style.left = `calc(${pos.x + (a.dataset.sx > 0 ? pos.w : 0)}pt - 6px)`;
+            a.style.top = `calc(${pos.y + (a.dataset.sy > 0 ? pos.h : 0)}pt - 6px)`;
+          });
+          const enc = encaixar(m, nat);
+          tamInfo.textContent = "Tamanho: " + Math.round((pos.w / enc.w) * 100) + "%";
+        };
+        desenhar();
+        const pt = (e) => ({ x: e.clientX / PX, y: e.clientY / PX });   // dentro do iframe: px sem a escala → pt
+        const prop = ov.querySelector("#fpv-prop");
+        const MIN = 15;
+
+        let arr = null;                                    // arrasto em andamento
+        img.addEventListener("pointerdown", (e) => {
+          e.preventDefault(); img.setPointerCapture(e.pointerId);
+          const p = pt(e); arr = { tipo: "mover", ox: p.x - pos.x, oy: p.y - pos.y, alvo: img };
+        });
+        cantos.forEach((a) => a.addEventListener("pointerdown", (e) => {
+          e.preventDefault(); e.stopPropagation(); a.setPointerCapture(e.pointerId);
+          const sx = +a.dataset.sx, sy = +a.dataset.sy;
+          // canto oposto fica parado
+          arr = { tipo: "tam", sx, sy, ax: sx > 0 ? pos.x : pos.x + pos.w, ay: sy > 0 ? pos.y : pos.y + pos.h, alvo: a };
+        }));
+        doc.addEventListener("pointermove", (e) => {
+          if (!arr) return;
+          const p = pt(e);
+          if (arr.tipo === "mover") { pos.x = p.x - arr.ox; pos.y = p.y - arr.oy; }
+          else {
+            let w = Math.max(MIN, (p.x - arr.ax) * arr.sx), h = Math.max(MIN, (p.y - arr.ay) * arr.sy);
+            if (prop.checked) { if (w / h > ratio) h = w / ratio; else w = h * ratio; }
+            pos.w = w; pos.h = h;
+            pos.x = arr.sx > 0 ? arr.ax : arr.ax - w;
+            pos.y = arr.sy > 0 ? arr.ay : arr.ay - h;
+          }
+          desenhar();
+        });
+        const soltar = () => { arr = null; };
+        doc.addEventListener("pointerup", soltar); doc.addEventListener("pointercancel", soltar);
+        // roda do mouse: zoom em volta do cursor (mantém a proporção atual)
+        doc.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          const f = e.deltaY < 0 ? 1.08 : 1 / 1.08;
+          const p = pt(e);
+          const w = Math.max(MIN, pos.w * f), k = w / pos.w;
+          pos.x = p.x - (p.x - pos.x) * k; pos.y = p.y - (p.y - pos.y) * k;
+          pos.w = w; pos.h = pos.h * k;
+          desenhar();
+        }, { passive: false });
+        prop.onchange = () => { if (prop.checked) { pos.h = pos.w / ratio; desenhar(); } };
+        ov.querySelector("#fpv-encaixar").onclick = () => { pos = encaixar(m, nat); desenhar(); };
+      };
+      frame.srcdoc = html;
+    });
   }
 
   // ── Janelas: 1) escolher o modelo  2) quantidade de folhas e dados de cada uma ──
@@ -419,6 +563,10 @@
             <label style="display:block;font-size:11px;color:#4b5563;">Projeto (imagem ou PDF)<input type="file" data-c="arquivo" accept="image/*,application/pdf" style="${ESTILO_IN}margin-top:3px;"></label>
             <label style="display:block;font-size:11px;color:#4b5563;">Página do PDF<input type="number" data-c="pagina" min="1" value="${i + 1}" style="${ESTILO_IN}margin-top:3px;"></label>
           </div>
+          <div data-c="ajuste" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:#4b5563;margin:-2px 0 8px;">
+            <span data-c="ajusteTxt"></span>
+            <button type="button" data-c="ajustar" style="border:1px solid #b45309;background:#fff;color:#b45309;padding:5px 10px;border-radius:8px;cursor:pointer;font-weight:700;font-size:12px;">Ajustar imagem na folha</button>
+          </div>
           <label style="display:block;font-size:11px;color:#4b5563;margin-bottom:8px;">Item do pedido (numeração do PDV)
             <select data-c="itemSel" style="${ESTILO_IN}margin-top:3px;"><option value="">${itens.length ? "Sem vincular a um item" : "Nenhum item encontrado no pedido"}</option>${opcoes}</select></label>
           <div style="${dois}margin-bottom:8px;">
@@ -442,7 +590,51 @@
         sel.onchange = () => preencher(div, itens.find((x) => String(x.item) === sel.value), i + 1);
         if (itens[i]) sel.value = String(itens[i].item);          // a folha n começa vinculada ao item n do pedido
         preencher(div, itens[i], i + 1);
+
+        // escolher a imagem/PDF (ou trocar a página do PDF) abre a pré-visualização da folha para ajustar a imagem
+        const arqIn = div.querySelector('[data-c="arquivo"]');
+        const pagIn = div.querySelector('[data-c="pagina"]');
+        const caixaAj = div.querySelector('[data-c="ajuste"]'), txtAj = div.querySelector('[data-c="ajusteTxt"]');
+        const mostrarAjuste = () => {
+          caixaAj.style.display = div._img ? "flex" : "none";
+          txtAj.textContent = div._pos ? "✓ Imagem ajustada na folha." : "Imagem encaixada na moldura (padrão).";
+        };
+        const abrirPrevia = async () => {
+          if (!div._img) return;
+          const erro = j.box.querySelector("#fp-erro");
+          try {
+            const folha = Object.assign(lerFolha(div), { folha: String(i + 1).padStart(2, "0") + "/" + String(lista.children.length).padStart(2, "0") });
+            const res = await preVisualizar(chave, m, folha, d, div._img, div._pos, `Pré-visualização · ${m.nome} · Folha ${String(i + 1).padStart(2, "0")}`);
+            if (res) div._pos = res;
+            mostrarAjuste();
+          } catch (e) { erro.textContent = e.message || "Não consegui abrir a pré-visualização."; erro.style.display = "block"; }
+        };
+        const carregarArquivo = async () => {
+          const erro = j.box.querySelector("#fp-erro");
+          erro.style.display = "none";
+          div._img = ""; div._pos = null; mostrarAjuste();
+          const arq = arqIn.files[0];
+          if (!arq) return;
+          txtAj.textContent = "Carregando o projeto…"; caixaAj.style.display = "flex";
+          try { div._img = await projetoParaImagem(arq, pagIn.value); }
+          catch (e) { erro.textContent = e.message || "Não consegui ler o arquivo."; erro.style.display = "block"; mostrarAjuste(); return; }
+          mostrarAjuste();
+          abrirPrevia();
+        };
+        arqIn.addEventListener("change", carregarArquivo);
+        pagIn.addEventListener("change", () => { const f = arqIn.files[0]; if (f && f.type === "application/pdf") carregarArquivo(); });
+        div.querySelector('[data-c="ajustar"]').onclick = abrirPrevia;
       }
+    };
+    // campos de uma folha (o que vai no cabeçalho e no carimbo, sem a imagem e o QR)
+    const lerFolha = (div) => {
+      const val = (c) => (div.querySelector(`[data-c="${c}"]`)?.value || "").trim();
+      const rev = val("revisao");
+      return {
+        item: val("item"), itens: val("itens"), itemNome: val("itemNome"), area: val("area"), prazo: val("prazo"),
+        fixacao: val("fixacao"), acabamento: val("acabamento"),
+        data: (dataBR(val("dataDesenho")) || d.data) + (rev ? (chave === "ver" ? "\nREV " : " · REV ") + rev : ""),   // vertical: célula estreita, revisão numa linha própria
+      };
     };
     j.box.querySelector("#fp-qtd").addEventListener("input", desenharLinhas);
     desenharLinhas();
@@ -467,19 +659,15 @@
       try {
         const folhas = [];
         for (const div of Array.from(lista.children)) {
-          const val = (c) => (div.querySelector(`[data-c="${c}"]`)?.value || "").trim();
           const arq = div.querySelector('[data-c="arquivo"]').files[0];
-          const itemNum = val("itemSel");
-          const rev = val("revisao");
+          const itemNum = (div.querySelector('[data-c="itemSel"]')?.value || "").trim();
           // QR do item: abre o pedido (e o item) no Sistema de Produção
           const link = d.pedido ? URL_PRODUCAO + "?pedido=" + encodeURIComponent(d.pedido) + (itemNum ? "&item=" + itemNum : "") : "";
-          folhas.push({
-            imagem: await projetoParaImagem(arq, val("pagina")),
-            item: val("item"), itens: val("itens"), itemNome: val("itemNome"), area: val("area"), prazo: val("prazo"),
-            fixacao: val("fixacao"), acabamento: val("acabamento"),
-            data: (dataBR(val("dataDesenho")) || d.data) + (rev ? (chave === "ver" ? "\nREV " : " · REV ") + rev : ""),   // vertical: célula estreita, revisão numa linha própria
+          const imagem = div._img || (arq ? await projetoParaImagem(arq, div.querySelector('[data-c="pagina"]').value) : "");
+          folhas.push(Object.assign(lerFolha(div), {
+            imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
             qr: link ? await qrSvg(link) : "",
-          });
+          }));
         }
         const html = montarHtml(chave, folhas, await logoDataUrl(), d, true);
         w.document.open(); w.document.write(html); w.document.close();
