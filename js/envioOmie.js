@@ -7067,6 +7067,7 @@ async function _atualizarNaOmieInterno() {
    E addEventListener, e cada clique disparava o envio duas vezes).
    ========================================================================= */
 async function atualizarNaOmie() {
+  if (window.validarCaracteristicasProduto && !window.validarCaracteristicasProduto("enviar para a Omie")) return;
   if (window.__vvEnvioOmieEmAndamento) {
     console.warn("[omie] envio já em andamento — clique duplicado ignorado");
     return;

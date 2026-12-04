@@ -704,6 +704,7 @@ async function carregarPropostaEditavel(proposta) {
 
       // Referência do prazo (aba Prazos): a salva; sem ela, deduz pela condição do item
       window.aplicarRefPrazoSalva?.(bloco, grupo.parametros || {});
+      window.aplicarCaracteristicasSalvas?.(bloco);
 
       const tbody = bloco.querySelector(`#tabela-${idSuffix} tbody`);
 

@@ -613,8 +613,149 @@ window.addEventListener("DOMContentLoaded", () => {
 
 // 🔁 Ativa o recálculo automático ao alterar inputs financeiros (exclui campos informativos)
 const _CAMPOS_NAO_FINANCEIROS = new Set([
-  'previsaoEntrega', 'informacoesProduto', 'ambiente', 'usarAssinaturaProjetoRef', 'referenciaPrazo'
+  'previsaoEntrega', 'informacoesProduto', 'ambiente', 'usarAssinaturaProjetoRef', 'referenciaPrazo', 'aoArLivre', 'formato'
 ]);
+
+// ── Características do produto (aba "Características") ─────────────────────────────
+// Gravadas em parametros.aoArLivre (sim | nao | parte) e parametros.formato (reta | inclinada | parte).
+// Ficam em <input type="hidden"> dentro da aba: o salvar já lê todo ".tab-pane input[name]".
+// Obrigatórias por etapa em Ajustes → Etapas → Campos obrigatórios (grupo "Bloco — Características"):
+// nas etapas marcadas, sem elas não gera PDF nem envia para a Omie.
+const CARACTERISTICAS_PRODUTO = [
+  { campo: "aoArLivre", rotulo: "Ao ar livre", opcoes: [
+    { v: "sim",   t: "Sim" },
+    { v: "nao",   t: "Não (coberta)" },
+    { v: "parte", t: "Parte e parte" },
+  ] },
+  { campo: "formato", rotulo: "Formato", opcoes: [
+    { v: "reta",      t: "Reta" },
+    { v: "inclinada", t: "Inclinada" },
+    { v: "parte",     t: "Parte reta e parte inclinada" },
+  ] },
+];
+window.CARACTERISTICAS_PRODUTO = CARACTERISTICAS_PRODUTO;
+
+function _htmlCaracteristicas() {
+  return `<form class="row g-2 caracteristicas-produto" onsubmit="return false">
+    ${CARACTERISTICAS_PRODUTO.map(c => `
+      <div class="col-12 carac-wrap" data-carac="${c.campo}">
+        <label class="form-label fw-semibold mb-1" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555;">${c.rotulo}</label>
+        <input type="hidden" name="${c.campo}" value="">
+        <div class="d-flex flex-column" style="gap:4px;">
+          ${c.opcoes.map(o => `<button type="button" class="btn btn-sm btn-outline-secondary text-start carac-op" data-v="${o.v}" onclick="escolherCaracteristica(this)">${o.t}</button>`).join("")}
+        </div>
+      </div>`).join('<div class="col-12"><hr class="my-1" style="border-color:#e0e0e0;"></div>')}
+  </form>`;
+}
+
+// Clique numa opção: grava no hidden (também no atributo, para o "Duplicar" levar junto) e marca o botão
+function escolherCaracteristica(btn) {
+  const wrap = btn.closest(".carac-wrap");
+  const hid = wrap?.querySelector("input[type=hidden]");
+  if (!hid) return;
+  const v = hid.value === btn.dataset.v ? "" : btn.dataset.v;   // clicar de novo desmarca
+  hid.value = v; hid.setAttribute("value", v);
+  _pintarCaracteristicas(wrap.closest(".main-container"));
+}
+function _pintarCaracteristicas(bloco) {
+  if (!bloco) return;
+  let faltam = 0;
+  bloco.querySelectorAll(".carac-wrap").forEach(w => {
+    const hid = w.querySelector("input[type=hidden]");
+    hid.setAttribute("value", hid.value || "");
+    w.classList.remove("carac-falta");
+    if (!hid.value) faltam++;
+    w.querySelectorAll(".carac-op").forEach(b => {
+      const on = b.dataset.v === hid.value;
+      b.classList.toggle("active", on);
+      b.classList.toggle("btn-primary", on);
+      b.classList.toggle("btn-outline-secondary", !on);
+    });
+  });
+  // aviso na aba: bolinha laranja enquanto faltar alguma característica
+  const aba = bloco.querySelector('[data-bs-target$="-aba4"]');
+  if (aba) aba.innerHTML = "Características" + (faltam ? ' <span title="Falta preencher" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#f59e0b;vertical-align:middle;"></span>' : "");
+}
+// Depois de carregar a proposta (preencher.js) ou duplicar um grupo
+window.aplicarCaracteristicasSalvas = bloco => _pintarCaracteristicas(bloco);
+document.addEventListener("DOMContentLoaded", () => {
+  const c = document.getElementById("blocosProdutosContainer");
+  if (!c) return;
+  // grupos novos (incluir / duplicar / carregar) já nascem pintados
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType === 1 && n.classList?.contains("main-container")) setTimeout(() => _pintarCaracteristicas(n), 0);
+  }))).observe(c, { childList: true });
+});
+
+// Campos de características exigidos na etapa atual da Kommo (Ajustes → Etapas → Campos obrigatórios)
+function _caracteristicasExigidas() {
+  const st = window._kommoStatusAtual?.statusId;
+  if (!st) return [];
+  const t = localStorage.getItem("usuarioTipo") || "";
+  const livre = window.Permissoes ? window.Permissoes.pode("semTravas") : (t === "admin" || t === "gestor");
+  if (livre) return [];
+  const cfg = (() => {
+    const s = window.CFgAPI?.obter()?.obrigatoriedadeCampos;
+    if (s && Object.keys(s).length) return s;
+    try { return JSON.parse(localStorage.getItem("cfg_obrigatoriedade_campos")) || {}; } catch { return {}; }
+  })();
+  const lista = cfg[st] || cfg[String(st)] || [];
+  return CARACTERISTICAS_PRODUTO.filter(c => lista.includes("_todosBloco_" + c.campo));
+}
+
+// true = pode seguir. false = mostra o que falta (item por item), abre o primeiro e devolve false.
+window.validarCaracteristicasProduto = function (acao) {
+  const exig = _caracteristicasExigidas();
+  if (!exig.length) return true;
+  const faltas = [];
+  document.querySelectorAll("#blocosProdutosContainer .main-container").forEach(bloco => {
+    const nome = (bloco.querySelector('[id^="titulo-accordion-"]')?.textContent || "").trim() || "Item";
+    const amb = bloco.querySelector("input[data-id-grupo]")?.value?.trim() || "";
+    const falta = exig.filter(c => !bloco.querySelector(`input[name="${c.campo}"]`)?.value);
+    if (falta.length) {
+      faltas.push({ bloco, txt: `${nome}${amb ? " (" + amb + ")" : ""}: ${falta.map(c => c.rotulo).join(" e ")}` });
+      falta.forEach(c => bloco.querySelector(`.carac-wrap[data-carac="${c.campo}"]`)?.classList.add("carac-falta"));
+    }
+  });
+  if (!faltas.length) return true;
+  // abre o primeiro item que falta, na aba Características
+  const b = faltas[0].bloco;
+  const col = b.querySelector(".accordion-collapse");
+  if (col && !col.classList.contains("show") && window.bootstrap?.Collapse) window.bootstrap.Collapse.getOrCreateInstance(col).show();
+  const aba = b.querySelector('[data-bs-target$="-aba4"]');
+  if (aba && window.bootstrap?.Tab) window.bootstrap.Tab.getOrCreateInstance(aba).show();
+  setTimeout(() => b.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  const msg = `Para ${acao}, preencha as características do produto (aba "Características" de cada item):<br><br>`
+    + faltas.map(f => "• " + f.txt.replace(/</g, "&lt;")).join("<br>");
+  if (typeof mostrarPopupCustomizado === "function") mostrarPopupCustomizado("Faltam características do produto", msg, "warning");
+  else alert(msg.replace(/<br>/g, "\n"));
+  return false;
+};
+
+// Botões de PDF: confere antes de gerar (fase de captura = antes do onclick do botão)
+const _BOTOES_PDF_CARAC = {
+  "btn-visualizar-proposta": "gerar a proposta (PDF)",
+  "btn-folha-projeto":       "gerar a folha de projeto",
+  "btn-folha-ordem-servico": "gerar a ordem de serviço",
+  "btn-etapas-processo":     "gerar as etapas do processo",
+  "btn-historico-producao":  "gerar o relatório de entrega / instalação",
+};
+document.addEventListener("click", e => {
+  const btn = e.target.closest?.("button[id]");
+  if (!btn || !_BOTOES_PDF_CARAC[btn.id]) return;
+  if (!window.validarCaracteristicasProduto(_BOTOES_PDF_CARAC[btn.id])) {
+    e.preventDefault(); e.stopImmediatePropagation();
+  }
+}, true);
+
+// estilo: opção marcada e destaque do que falta
+(() => {
+  const st = document.createElement("style");
+  st.textContent = `.carac-op{font-size:12px;padding:5px 10px}
+.carac-wrap.carac-falta .carac-op{border-color:#f59e0b}
+.carac-wrap.carac-falta>label::after{content:" · obrigatório";color:#b45309;text-transform:none;letter-spacing:0}`;
+  document.head.appendChild(st);
+})();
 document.addEventListener('input', function (e) {
   const input = e.target;
   if (input.matches('input[name]') && !_CAMPOS_NAO_FINANCEIROS.has(input.name)) {
@@ -776,6 +917,9 @@ function criarBlocoDeProposta(nomeGrupo = "", ambiente = "") {
                   <li class="nav-item">
                     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#${idSuffix}-aba3">Prazos</button>
                   </li>
+                  <li class="nav-item">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#${idSuffix}-aba4" title="Características do produto">Características</button>
+                  </li>
                 </ul>
                 <div class="tab-content pt-3">
                   <div class="tab-pane fade show active" id="${idSuffix}-aba1">
@@ -850,6 +994,9 @@ function criarBlocoDeProposta(nomeGrupo = "", ambiente = "") {
 
   </form>
 </div>
+                  <div class="tab-pane fade" id="${idSuffix}-aba4">
+                    ${_htmlCaracteristicas()}
+                  </div>
                 </div>
               </div>
               <div class="col-lg-8 grupo-tabela position-relative">

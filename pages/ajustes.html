@@ -1704,6 +1704,9 @@
       { key: "_todosBloco_dataInstalacaoEstrutura", label: "Data Instalação da Estrutura",     grupo: "Bloco — Prazos"     },
       { key: "_todosBloco_dataPagamentoVidros",     label: "Data Últ. Pagamento Fat. Direto",  grupo: "Bloco — Prazos"     },
       { key: "_todosBloco_dataLiberacaoFornecedor", label: "Data Liberação do Fornecedor",     grupo: "Bloco — Prazos"     },
+      // ── Bloco — Características (aba "Características" do item). Nas etapas marcadas também travam PDFs e Omie.
+      { key: "_todosBloco_aoArLivre",               label: "Ao ar livre (trava PDF e Omie)",   grupo: "Bloco — Características" },
+      { key: "_todosBloco_formato",                 label: "Formato (trava PDF e Omie)",       grupo: "Bloco — Características" },
       // ── Cliente
       { key: "clientes[0].razaoSocial",      label: "Nome / Razão Social",   grupo: "Cliente"       },
       { key: "clientes[0].cpfCnpj",          label: "CPF / CNPJ",            grupo: "Cliente"       },
@@ -2109,6 +2112,21 @@
       b.onclick = e => { e.stopPropagation(); abrirFunisVisiveis(); };
       return b;
     };
+
+    // ── Características do produto: na primeira vez (nunca salvo), já vêm marcadas da etapa "Orçamento"
+    //    em diante (menos "Perdido"). Salvar grava a marca "__carac" e daí vale o que estiver marcado.
+    if (!cfgObrig.__carac) {
+      const _semAc = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      pipelines.forEach(p => {
+        let daqui = false;
+        (p.etapas || []).forEach(e => {
+          if (/orcamento/.test(_semAc(e.nome))) daqui = true;
+          if (!daqui || String(e.status_id) === "143") return;
+          const k = String(e.status_id);
+          cfgObrig[k] = [...new Set([...(cfgObrig[k] || []), "_todosBloco_aoArLivre", "_todosBloco_formato"])];
+        });
+      });
+    }
 
     // ── Detecta etapas com nome idêntico em pipelines diferentes ─────────────
     const todosEtapas = [];
@@ -2652,6 +2670,7 @@
         if (cb.checked) cfgObrig[cb.dataset.stageId].push(cb.dataset.fieldKey);
       }
     });
+    cfgObrig.__carac = ["ok"]; // características do produto já configuradas (não pré-marca de novo)
     return { cfg, cfgOmie, cfgBotoes, cfgModificacoes, cfgObrig };
   }
 

@@ -1042,6 +1042,8 @@ function validarCamposObrigatoriosEtapa() {
           _todosBloco_dataInstalacaoEstrutura:      "Data Instalação da Estrutura (todos os itens)",
           _todosBloco_dataPagamentoVidros:          "Data Último Pagamento Faturamento Direto (todos os itens)",
           _todosBloco_dataLiberacaoFornecedor:      "Data Liberação do Fornecedor (todos os itens)",
+          _todosBloco_aoArLivre:                    "Ao ar livre (aba Características, todos os itens)",
+          _todosBloco_formato:                      "Formato (aba Características, todos os itens)",
           "clientes[0].razaoSocial":     "Nome / Razão Social",
           "clientes[0].cpfCnpj":         "CPF / CNPJ do cliente",
           "clientes[0].nomeContato":     "Nome do Contato",
