@@ -8781,9 +8781,7 @@ async function sincronizarPDVparaKommo({ skipNumeroPedido = false } = {}) {
   const origemCliente = document.getElementById("origemCliente")?.value?.trim();
   if (origemCliente) campos.kommo_origem = origemCliente;
 
-  // ── Condições Gerais / Observação ─────────────────
-  const condicoesGerais = document.getElementById("condicoesGerais")?.value?.trim();
-  if (condicoesGerais) campos.kommo_observacao = condicoesGerais;
+  // Condições Gerais não vão para a Observação do card (é o texto do contrato, não observação)
 
   // Sempre envia o ID da proposta para vincular/manter o lead correto na Kommo
   campos.kommo_id_pdv = idProposta;

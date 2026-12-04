@@ -242,6 +242,8 @@ async function carregarPropostaEditavel(proposta) {
     setIfExists("dataProjetoEnviado", dados.dataProjetoEnviado);
     setIfExists("dataProjetoAssinado", dados.dataProjetoAssinado);
     setIfExists("dataMedicaoRealizada", dados.dataMedicaoRealizada);
+    // Se a Kommo já respondeu (bloqueioKommo.js), os dados atuais do card valem sobre os salvos
+    window._kommoAplicarCampos?.();
 
     // ✅ Lista fixa (fallback na 2ª tentativa)
     const VENDEDORES_FIXOS_FALLBACK = {

@@ -111,6 +111,65 @@ function verificarBloqueioKommo() {
   }
 
 
+  // Dados atuais do card da Kommo (endereços, origem e datas do acompanhamento): ao abrir a
+  // proposta valem estes, não os salvos no PDV. A tela mostra, e o PDV grava uma vez (só os
+  // campos que mudaram), o que também avisa o app de produção (authFetch.js).
+  // preencher.js chama window._kommoAplicarCampos de novo se a proposta carregar depois do lead.
+  let _kommoGravado = false;
+  function aplicarCamposKommo(campos) {
+    window._kommoCampos = campos;
+    window._kommoAplicarCampos = () => preencherTelaComKommo(window._kommoCampos);
+    preencherTelaComKommo(campos);
+    gravarKommoNoPdv(campos);
+  }
+
+  function preencherTelaComKommo(campos) {
+    if (!campos) return;
+    const temObra = Object.keys(campos).some(k => /Obra$/.test(k) && k !== "dataLiberacaoObra");
+    if (temObra && !document.getElementById("ruaObra") && typeof criarCamposEnderecoObra === "function") {
+      try { criarCamposEnderecoObra(); } catch (_) {}
+    }
+    for (const [chave, valor] of Object.entries(campos)) {
+      if (chave === "dataPedidoAssinado") continue; // aplicarContratoAssinado cuida dele
+      const el = document.getElementById(chave);
+      if (!el || valor == null || valor === "") continue;
+      if (el.tagName === "SELECT" && ![...el.options].some(o => (o.value || o.text) === valor)) continue;
+      if (el.value === valor) continue;
+      el.value = valor;
+      el.title = "Atualizado com o card da Kommo";
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  async function gravarKommoNoPdv(campos) {
+    if (_kommoGravado || !campos || !Object.keys(campos).length) return;
+    _kommoGravado = true;
+    const url = `https://ulhoa-0a02024d350a.herokuapp.com/api/propostas/${idProposta}`;
+    const tk = localStorage.getItem("accessToken") || localStorage.getItem("token") || "";
+    const headers = { "Content-Type": "application/json", ...(tk ? { Authorization: "Bearer " + tk } : {}) };
+    try {
+      const r = await fetch(url, { headers });
+      if (!r.ok) throw new Error("PDV respondeu " + r.status);
+      const proposta = await r.json();
+      const cf = proposta.camposFormulario = proposta.camposFormulario || {};
+      const mudou = Object.entries(campos).filter(([k, v]) => v && String(cf[k] ?? "") !== String(v));
+      if (!mudou.length) { console.log("[kommo-dados] PDV já está igual à Kommo."); return; }
+      mudou.forEach(([k, v]) => { cf[k] = v; });
+      // Os itens guardam uma cópia da data do contrato (o app de produção usa no prazo)
+      if (campos.dataPedidoAssinado) {
+        (proposta.grupos || []).forEach(g => {
+          if (g.parametros && typeof g.parametros === "object") g.parametros.dataPedidoAssinado = campos.dataPedidoAssinado;
+        });
+      }
+      const put = await fetch(url, { method: "PUT", headers, body: JSON.stringify(proposta) });
+      if (!put.ok) throw new Error("PDV recusou a gravação: " + put.status);
+      console.log("[kommo-dados] PDV atualizado com a Kommo:", Object.fromEntries(mudou));
+    } catch (e) {
+      _kommoGravado = false;
+      console.warn("[kommo-dados] Não foi possível gravar os dados da Kommo no PDV:", e.message);
+    }
+  }
+
   function checar() {
     const cfgServer = window.CFgAPI?.obter()?.travamentoKommo;
     const cfgKommo = (cfgServer && Object.keys(cfgServer).length)
@@ -144,6 +203,7 @@ function verificarBloqueioKommo() {
       console.log("[kommo-lock] Resposta do lead:", lead);
 
       if ("contratoAssinado" in lead) aplicarContratoAssinado(lead.contratoAssinado || "");
+      if (lead.camposPdv) aplicarCamposKommo(lead.camposPdv);
 
       const statusId = String(lead.status_id);
       const nomeEtapa = lead.nomeEtapa || statusId;
