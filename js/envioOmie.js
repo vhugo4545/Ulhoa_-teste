@@ -5173,32 +5173,6 @@ async function gerarPayloadOmie() {
     return Math.round((Number(valor) || 0) * 100) / 100;
   }
 
-  // A Omie só aceita valor unitário com 2 casas. Devolve as linhas (quantidade × unitário)
-  // que somam EXATAMENTE o total financeiro do item, mantendo a quantidade real.
-  // Ex.: 1000 em 3 un → [2 × 333,33] + [1 × 333,34] = 1000,00
-  function vvLinhasOmieParaTotal(total, quantidade) {
-    const t = round2(total);
-    const q = round2(Number(quantidade) > 0 ? Number(quantidade) : 1);
-    const u = round2(t / q);
-
-    if (round2(u * q) === t) return [{ quantidade: q, valor_unitario: u }];
-
-    if (q > 1) {
-      const qA = round2(q - 1);
-      const uB = round2(t - round2(u * qA));
-      if (uB > 0) {
-        return [
-          { quantidade: qA, valor_unitario: u },
-          { quantidade: 1, valor_unitario: uB }
-        ];
-      }
-    }
-
-    // quantidade fracionária ≤ 1 que não fecha: único jeito de manter o total exato
-    console.warn(`[omie] quantidade ${q} não fecha ${t} com 2 casas — enviando 1 × ${t}`);
-    return [{ quantidade: 1, valor_unitario: t }];
-  }
-
   function parseMoedaBR(texto) {
     return Number(
       String(texto || "0")
@@ -5735,46 +5709,86 @@ async function gerarPayloadOmie() {
     totalProdutosOmie = totalParceladoProdutos;
   }
 
-  // 2) Monta as linhas da Omie (valor unitário com 2 casas, total exato)
-  itensBase.forEach(({ item, index, codigo_produto, descricao, quantidade, totalItem }) => {
-    const linhas = vvLinhasOmieParaTotal(totalItem, quantidade);
+  // 2) Uma linha por item, com a quantidade real e valor unitário com 2 casas (exigência da Omie).
+  //    Quando total ÷ quantidade não fecha, sobram alguns centavos — ajustados no passo 3.
+  const linhasOmie = itensBase.map(b => {
+    const valor_unitario = round2(b.totalItem / b.quantidade);
+    return { ...b, valor_unitario, totalLinha: round2(valor_unitario * b.quantidade) };
+  });
 
-    linhas.forEach((ln, sub) => {
-      payload.det.push({
-        ide: {
-          codigo_item_integracao: `${codigoPedidoIntegracao}-${index + 1}${linhas.length > 1 ? "-" + (sub + 1) : ""}`
-        },
-        inf_adic: {
-          peso_bruto: 1,
-          peso_liquido: 1,
-          dados_adicionais_item: obterResumoGrupoParaOmie(item.grupoId)
-        },
-        observacao: {
-          obs_item: numeroOrcamentoTela
-        },
-        produto: {
-          cfop: "5.102",
-          codigo_produto,
-          descricao,
-          ncm: "9403.30.00",
-          quantidade: ln.quantidade,
-          tipo_desconto: "V",
-          unidade: "UN",
-          valor_desconto: 0,
-          valor_unitario: ln.valor_unitario
-        }
-      });
+  // 3) Ajuste de centavos para o pedido fechar com o total financeiro real
+  const totalAlvoProdutos = totalProdutosOmie;
+  const somaLinhas = () => round2(linhasOmie.reduce((s, l) => s + l.totalLinha, 0));
+  let residuoCentavos = round2(totalAlvoProdutos - somaLinhas());
 
-      payload.cabecalho.quantidade_itens++;
+  if (residuoCentavos !== 0) {
+    // 3a) absorve num item cujo unitário consegue fechar exato (ex.: quantidade 1)
+    const alvo = linhasOmie.find(l => {
+      const novoUnit = round2(l.valor_unitario + residuoCentavos / l.quantidade);
+      return novoUnit > 0 && round2(novoUnit * l.quantidade) === round2(l.totalLinha + residuoCentavos);
+    });
 
-      itensConsideradosNoTotal.push({
-        index: index + 1,
+    if (alvo) {
+      alvo.valor_unitario = round2(alvo.valor_unitario + residuoCentavos / alvo.quantidade);
+      alvo.totalLinha = round2(alvo.valor_unitario * alvo.quantidade);
+      console.log(`[omie centavos] ${residuoCentavos} ajustado no unitário do item ${alvo.codigo_produto}`);
+    } else {
+      // 3b) nenhum item fecha exato: a última parcela de produto recebe a diferença,
+      //     para soma das parcelas = total do pedido na Omie
+      const totalItensOmie = somaLinhas();
+      const totalParcelasAtual = round2(
+        (parcelasProdutoPayloadOmie || []).reduce((s, p) => s + Number(p?.valor || 0), 0)
+      );
+      const ultima = parcelasProdutoPayloadOmie[parcelasProdutoPayloadOmie.length - 1];
+
+      if (ultima && Math.abs(totalParcelasAtual - totalAlvoProdutos) < 0.01) {
+        ultima.valor = round2(Number(ultima.valor || 0) + (totalItensOmie - totalParcelasAtual));
+        console.log(
+          `[omie centavos] itens somam ${totalItensOmie} (alvo ${totalAlvoProdutos}); ` +
+          `última parcela ajustada em ${round2(totalItensOmie - totalParcelasAtual)}`
+        );
+      } else {
+        console.warn(`[omie centavos] diferença de ${residuoCentavos} não ajustada (parcelas não batiam com o total)`);
+      }
+    }
+    totalProdutosOmie = somaLinhas();
+  }
+
+  linhasOmie.forEach(({ item, index, codigo_produto, descricao, quantidade, valor_unitario, totalLinha }) => {
+    payload.det.push({
+      ide: {
+        codigo_item_integracao: `${codigoPedidoIntegracao}-${index + 1}`
+      },
+      inf_adic: {
+        peso_bruto: 1,
+        peso_liquido: 1,
+        dados_adicionais_item: obterResumoGrupoParaOmie(item.grupoId)
+      },
+      observacao: {
+        obs_item: numeroOrcamentoTela
+      },
+      produto: {
+        cfop: "5.102",
         codigo_produto,
         descricao,
-        quantidade: ln.quantidade,
-        valor_unitario: ln.valor_unitario,
-        totalItem: round2(ln.quantidade * ln.valor_unitario)
-      });
+        ncm: "9403.30.00",
+        quantidade,
+        tipo_desconto: "V",
+        unidade: "UN",
+        valor_desconto: 0,
+        valor_unitario
+      }
+    });
+
+    payload.cabecalho.quantidade_itens++;
+
+    itensConsideradosNoTotal.push({
+      index: index + 1,
+      codigo_produto,
+      descricao,
+      quantidade,
+      valor_unitario,
+      totalItem: totalLinha
     });
   });
 
@@ -5792,7 +5806,8 @@ async function gerarPayloadOmie() {
     )
   );
 
-  const resumoConferencia = atualizarMarcadorConferencia(totalProdutosOmie, totalTelaProdutos);
+  // compara o total financeiro dos produtos (antes do ajuste de centavos do unitário de 2 casas)
+  const resumoConferencia = atualizarMarcadorConferencia(totalAlvoProdutos, totalTelaProdutos);
 
   window.__vvResumoPayloadOmie = {
     codigoPedidoIntegracao,
