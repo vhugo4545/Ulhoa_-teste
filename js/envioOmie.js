@@ -5732,26 +5732,29 @@ async function gerarPayloadOmie() {
       alvo.valor_unitario = round2(alvo.valor_unitario + residuoCentavos / alvo.quantidade);
       alvo.totalLinha = round2(alvo.valor_unitario * alvo.quantidade);
       console.log(`[omie centavos] ${residuoCentavos} ajustado no unitário do item ${alvo.codigo_produto}`);
-    } else {
-      // 3b) nenhum item fecha exato: a última parcela de produto recebe a diferença,
-      //     para soma das parcelas = total do pedido na Omie
-      const totalItensOmie = somaLinhas();
-      const totalParcelasAtual = round2(
-        (parcelasProdutoPayloadOmie || []).reduce((s, p) => s + Number(p?.valor || 0), 0)
-      );
-      const ultima = parcelasProdutoPayloadOmie[parcelasProdutoPayloadOmie.length - 1];
-
-      if (ultima && Math.abs(totalParcelasAtual - totalAlvoProdutos) < 0.01) {
-        ultima.valor = round2(Number(ultima.valor || 0) + (totalItensOmie - totalParcelasAtual));
-        console.log(
-          `[omie centavos] itens somam ${totalItensOmie} (alvo ${totalAlvoProdutos}); ` +
-          `última parcela ajustada em ${round2(totalItensOmie - totalParcelasAtual)}`
-        );
-      } else {
-        console.warn(`[omie centavos] diferença de ${residuoCentavos} não ajustada (parcelas não batiam com o total)`);
-      }
     }
     totalProdutosOmie = somaLinhas();
+  }
+
+  // 3b) soma das parcelas tem que ser IGUAL ao total do pedido na Omie.
+  //     Diferença só de arredondamento (até R$ 1,00) vai para a última parcela de produto.
+  {
+    const totalItensOmie = somaLinhas();
+    const totalParcelasAtual = round2(
+      (parcelasProdutoPayloadOmie || []).reduce((s, p) => s + Number(p?.valor || 0), 0)
+    );
+    const diffParcelas = round2(totalItensOmie - totalParcelasAtual);
+    const ultima = parcelasProdutoPayloadOmie[parcelasProdutoPayloadOmie.length - 1];
+
+    if (diffParcelas !== 0 && ultima && Math.abs(diffParcelas) <= 1) {
+      ultima.valor = round2(Number(ultima.valor || 0) + diffParcelas);
+      console.log(
+        `[omie centavos] itens somam ${totalItensOmie}, parcelas somavam ${totalParcelasAtual}; ` +
+        `última parcela ajustada em ${diffParcelas}`
+      );
+    } else if (diffParcelas !== 0) {
+      console.warn(`[omie centavos] parcelas (${totalParcelasAtual}) diferem dos itens (${totalItensOmie}) em ${diffParcelas} — não ajustado`);
+    }
   }
 
   linhasOmie.forEach(({ item, index, codigo_produto, descricao, quantidade, valor_unitario, totalLinha }) => {
@@ -6762,9 +6765,15 @@ async function atualizarNaOmie() {
     if (botao) botao.disabled = true;
 
     const numeroPedidoGarantido = await garantirNumeroPedidoPreenchido();
+    const popupAntesDoPayload = document.getElementById("popup-status-omie");
     const payload = await gerarPayloadOmie();
     if (!payload) {
-      document.getElementById("popup-status-omie")?.remove();
+      // Remove só um popup antigo; o aviso que gerarPayloadOmie acabou de mostrar
+      // (ex.: parcela sem data, item sem código) precisa ficar visível para o usuário.
+      const popupAtual = document.getElementById("popup-status-omie");
+      if (popupAtual && popupAtual === popupAntesDoPayload) popupAtual.remove();
+      if (typeof ocultarCarregando === "function") ocultarCarregando();
+      console.warn("[omie] envio interrompido antes de montar o pedido (ver aviso na tela)");
       return;
     }
 
