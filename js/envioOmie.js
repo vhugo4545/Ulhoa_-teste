@@ -799,12 +799,21 @@ function coletarItensPorGrupoParaOmie(ambientesMarcados = []) {
 
     const key = `${grupoId}::${codigo || descricao}`;
 
+    // Quantidade do produto principal (1ª linha do grupo) — vai para a Omie como quantidade do item
+    const qtdTexto = String(
+      primeiraLinha.querySelector("input.quantidade")?.value ||
+      primeiraLinha.querySelector("td:nth-child(7) input")?.value ||
+      ""
+    ).trim().replace(",", ".");
+    const quantidade = parseFloat(qtdTexto) > 0 ? parseFloat(qtdTexto) : 1;
+
     itens.push({
       key,
       grupoId,
       ambiente: nomeAmbiente,
       codigo,
       descricao,
+      quantidade,
       valorTotalGrupo: Number(valorTotalGrupo) || 0,
       valorCustoMaterial: Number(valorCustoMaterial) || 0, // ✅ NOVO
     });
@@ -5164,6 +5173,16 @@ async function gerarPayloadOmie() {
     return Math.round((Number(valor) || 0) * 100) / 100;
   }
 
+  // Valor unitário que, multiplicado pela quantidade, fecha exatamente o total do item.
+  // Usa 2 casas quando a divisão é exata; senão 4 casas (ex.: 1000 / 3 = 333,3333 → 1000,00).
+  function vvUnitarioParaTotal(total, quantidade) {
+    const t = round2(total);
+    const q = Number(quantidade) > 0 ? Number(quantidade) : 1;
+    const u2 = round2(t / q);
+    if (round2(u2 * q) === t) return u2;
+    return Math.round((t / q) * 10000) / 10000;
+  }
+
   function parseMoedaBR(texto) {
     return Number(
       String(texto || "0")
@@ -5646,13 +5665,14 @@ async function gerarPayloadOmie() {
         : Number(Number(item.valorTotalItem).toFixed(2));
     }
 
-    if ((!valor_unitario || valor_unitario <= 0) && Number(item.valorAjustadoParaOmie || 0) > 0) {
-      valor_unitario = Number(item.valorAjustadoParaOmie || 0);
-      quantidade = 1;
-    }
-
     quantidade = round2(quantidade);
-    valor_unitario = round2(valor_unitario);
+
+    if ((!valor_unitario || valor_unitario <= 0) && Number(item.valorAjustadoParaOmie || 0) > 0) {
+      // valor final do grupo é o TOTAL do item: divide pela quantidade (antes forçava quantidade = 1)
+      valor_unitario = vvUnitarioParaTotal(Number(item.valorAjustadoParaOmie), quantidade);
+    } else {
+      valor_unitario = round2(valor_unitario);
+    }
 
     if (!valor_unitario || valor_unitario <= 0) {
       console.warn("â›” Produto sem valor_unitario válido:", item);
@@ -5737,9 +5757,7 @@ async function gerarPayloadOmie() {
       } else {
         // último item absorve o resíduo de arredondamento
         const restante = round2(totalParceladoProdutos - acumulado);
-        item.produto.valor_unitario = round2(
-          item.produto.quantidade > 0 ? restante / item.produto.quantidade : restante
-        );
+        item.produto.valor_unitario = vvUnitarioParaTotal(restante, item.produto.quantidade);
       }
     });
 
