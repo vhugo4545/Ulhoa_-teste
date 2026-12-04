@@ -6368,7 +6368,7 @@ const valorFinalTela = valorServicoInicial; // são o mesmo valor
 /* =======================================
    6) ENVIAR PARA OMIE (botão/onclick)
    ======================================= */
-async function atualizarNaOmie() {
+async function _atualizarNaOmieInterno() {
 
   // ── VALIDAÇÃO: valor final não pode ser menor que o valor mínimo ──
   {
@@ -7047,6 +7047,67 @@ async function atualizarNaOmie() {
     if (botao) botao.disabled = false;
     if (typeof ocultarCarregando === "function") ocultarCarregando();
   }
+}
+
+/* =========================================================================
+   BOTÃO "ENVIAR PARA OMIE" — todo clique TERMINA com uma resposta na tela:
+   - popup de progresso com o resultado (enviado / falha), ou
+   - mensagem de sucesso do fluxo, ou
+   - "Pedido NÃO enviado à Omie" + motivo.
+   Também impede duas execuções ao mesmo tempo (o botão tinha onclick no HTML
+   E addEventListener, e cada clique disparava o envio duas vezes).
+   ========================================================================= */
+async function atualizarNaOmie() {
+  if (window.__vvEnvioOmieEmAndamento) {
+    console.warn("[omie] envio já em andamento — clique duplicado ignorado");
+    return;
+  }
+  window.__vvEnvioOmieEmAndamento = true;
+
+  const avisos = [];
+  const popupOriginal = window.mostrarPopupCustomizado;
+  window.mostrarPopupCustomizado = function (titulo, mensagem, tipo, ...resto) {
+    avisos.push({ titulo: String(titulo || ""), mensagem: String(mensagem || ""), tipo: String(tipo || "info") });
+    return popupOriginal.call(this, titulo, mensagem, tipo, ...resto);
+  };
+
+  let erro = null;
+  try {
+    await _atualizarNaOmieInterno();
+  } catch (e) {
+    erro = e;
+    console.error("[omie] erro no envio:", e);
+  } finally {
+    window.mostrarPopupCustomizado = popupOriginal;
+    window.__vvEnvioOmieEmAndamento = false;
+    if (typeof ocultarCarregando === "function") ocultarCarregando();
+  }
+
+  // 1) popup de progresso na tela → ele já mostra o resultado final (sucesso ou falha)
+  if (!erro && document.getElementById("_vv_prog_overlay")) return;
+
+  // 2) fluxo terminou com mensagem de sucesso (ex.: somente serviços)
+  const ultimo = avisos[avisos.length - 1];
+  const sucesso = ultimo && ultimo.tipo === "success" && !/cliente verificado/i.test(ultimo.titulo);
+  if (!erro && sucesso) return;
+
+  // 3) qualquer outro caso: NADA foi enviado — diz isso explicitamente, com o motivo
+  const motivoAviso = [...avisos].reverse().find(a => a.tipo !== "success");
+  let motivo;
+  if (erro) {
+    motivo = `Erro: ${erro?.message || erro}`;
+  } else if (motivoAviso) {
+    motivo = `<b>${motivoAviso.titulo}</b><br>${motivoAviso.mensagem}`;
+  } else {
+    motivo = "O envio foi cancelado ou interrompido em uma validação (cliente, UF, parcelas ou tipo de envio) antes de chegar à Omie.";
+  }
+
+  console.warn("[omie] pedido NÃO enviado:", motivo.replace(/<[^>]+>/g, " "));
+  popupOriginal(
+    "❌ Pedido NÃO enviado à Omie",
+    `Nada foi enviado para a Omie.<br><br>${motivo}`,
+    "error"
+  );
 }
 
 window.atualizarNaOmie = atualizarNaOmie;
@@ -9150,7 +9211,8 @@ window.enviarOSServico = enviarOSServico;
    então o getElementById funciona direto, sem esperar DOMContentLoaded. */
 (function () {
   var btn = document.getElementById('btn-gerar-pedido');
-  if (btn) {
+  // editar.html já chama atualizarNaOmie() pelo onclick; registrar de novo disparava o envio 2x
+  if (btn && !btn.getAttribute('onclick')) {
     btn.addEventListener('click', function () {
       atualizarNaOmie().catch(function (err) {
         console.error('[atualizarNaOmie] erro não tratado:', err);
