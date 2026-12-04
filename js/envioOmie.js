@@ -5173,14 +5173,30 @@ async function gerarPayloadOmie() {
     return Math.round((Number(valor) || 0) * 100) / 100;
   }
 
-  // Valor unitário que, multiplicado pela quantidade, fecha exatamente o total do item.
-  // Usa 2 casas quando a divisão é exata; senão 4 casas (ex.: 1000 / 3 = 333,3333 → 1000,00).
-  function vvUnitarioParaTotal(total, quantidade) {
+  // A Omie só aceita valor unitário com 2 casas. Devolve as linhas (quantidade × unitário)
+  // que somam EXATAMENTE o total financeiro do item, mantendo a quantidade real.
+  // Ex.: 1000 em 3 un → [2 × 333,33] + [1 × 333,34] = 1000,00
+  function vvLinhasOmieParaTotal(total, quantidade) {
     const t = round2(total);
-    const q = Number(quantidade) > 0 ? Number(quantidade) : 1;
-    const u2 = round2(t / q);
-    if (round2(u2 * q) === t) return u2;
-    return Math.round((t / q) * 10000) / 10000;
+    const q = round2(Number(quantidade) > 0 ? Number(quantidade) : 1);
+    const u = round2(t / q);
+
+    if (round2(u * q) === t) return [{ quantidade: q, valor_unitario: u }];
+
+    if (q > 1) {
+      const qA = round2(q - 1);
+      const uB = round2(t - round2(u * qA));
+      if (uB > 0) {
+        return [
+          { quantidade: qA, valor_unitario: u },
+          { quantidade: 1, valor_unitario: uB }
+        ];
+      }
+    }
+
+    // quantidade fracionária ≤ 1 que não fecha: único jeito de manter o total exato
+    console.warn(`[omie] quantidade ${q} não fecha ${t} com 2 casas — enviando 1 × ${t}`);
+    return [{ quantidade: 1, valor_unitario: t }];
   }
 
   function parseMoedaBR(texto) {
@@ -5644,6 +5660,9 @@ async function gerarPayloadOmie() {
   const itensConsideradosNoTotal = [];
   let totalProdutosOmie = 0;
 
+  // 1) Total financeiro real de cada item (2 casas) e a quantidade real da tela
+  const itensBase = [];
+
   aprovadosSomenteProdutos.forEach((item, index) => {
     const codigo_produto = String(item.codigo || "").trim();
 
@@ -5654,80 +5673,31 @@ async function gerarPayloadOmie() {
 
     const descricao = String(item.descricao || "Item sem descrição").trim();
 
-    let quantidade = Number(item.quantidade || 1);
+    let quantidade = round2(Number(item.quantidade || 1));
     if (!quantidade || quantidade <= 0) quantidade = 1;
 
-    let valor_unitario = Number(item.valorUnitarioItem || 0);
-
-    if ((!valor_unitario || valor_unitario <= 0) && Number(item.valorTotalItem || 0) > 0) {
-      valor_unitario = quantidade > 0
-        ? Number((Number(item.valorTotalItem) / quantidade).toFixed(2))
-        : Number(Number(item.valorTotalItem).toFixed(2));
+    let totalItem = 0;
+    if (Number(item.valorUnitarioItem || 0) > 0) {
+      totalItem = round2(Number(item.valorUnitarioItem) * quantidade);
+    } else if (Number(item.valorTotalItem || 0) > 0) {
+      totalItem = round2(Number(item.valorTotalItem));
+    } else if (Number(item.valorAjustadoParaOmie || 0) > 0) {
+      // valor final do grupo é o TOTAL do item (antes ia como unitário com quantidade = 1)
+      totalItem = round2(Number(item.valorAjustadoParaOmie));
     }
-
-    quantidade = round2(quantidade);
-
-    if ((!valor_unitario || valor_unitario <= 0) && Number(item.valorAjustadoParaOmie || 0) > 0) {
-      // valor final do grupo é o TOTAL do item: divide pela quantidade (antes forçava quantidade = 1)
-      valor_unitario = vvUnitarioParaTotal(Number(item.valorAjustadoParaOmie), quantidade);
-    } else {
-      valor_unitario = round2(valor_unitario);
-    }
-
-    if (!valor_unitario || valor_unitario <= 0) {
-      console.warn("â›” Produto sem valor_unitario válido:", item);
-      return;
-    }
-
-    const totalItem = round2(quantidade * valor_unitario);
 
     if (!totalItem || totalItem <= 0) {
       console.warn("â›” Produto com total zerado ignorado:", item);
       return;
     }
 
-    payload.det.push({
-      ide: {
-        codigo_item_integracao: `${codigoPedidoIntegracao}-${index + 1}`
-      },
-      inf_adic: {
-        peso_bruto: 1,
-        peso_liquido: 1,
-        dados_adicionais_item: obterResumoGrupoParaOmie(item.grupoId)
-      },
-      observacao: {
-        obs_item: numeroOrcamentoTela
-      },
-      produto: {
-        cfop: "5.102",
-        codigo_produto,
-        descricao,
-        ncm: "9403.30.00",
-        quantidade,
-        tipo_desconto: "V",
-        unidade: "UN",
-        valor_desconto: 0,
-        valor_unitario
-      }
-    });
-
-    payload.cabecalho.quantidade_itens++;
-
+    itensBase.push({ item, index, codigo_produto, descricao, quantidade, totalItem });
     totalProdutosOmie += totalItem;
-
-    itensConsideradosNoTotal.push({
-      index: index + 1,
-      codigo_produto,
-      descricao,
-      quantidade,
-      valor_unitario,
-      totalItem
-    });
   });
 
   totalProdutosOmie = round2(totalProdutosOmie);
 
-  if (!payload.det.length) {
+  if (!itensBase.length) {
     mostrarPopupCustomizado("Atenção", "Nenhum item válido foi montado para envio à Omie. Verifique código Omie e valor dos produtos.", "info");
     return null;
   }
@@ -5749,23 +5719,64 @@ async function gerarPayloadOmie() {
     const fator = totalParceladoProdutos / totalProdutosOmie;
     let acumulado = 0;
 
-    payload.det.forEach((item, idx) => {
-      if (idx < payload.det.length - 1) {
-        const novoValor = round2(item.produto.valor_unitario * fator);
-        acumulado = round2(acumulado + novoValor * item.produto.quantidade);
-        item.produto.valor_unitario = novoValor;
+    itensBase.forEach((b, idx) => {
+      if (idx < itensBase.length - 1) {
+        b.totalItem = round2(b.totalItem * fator);
+        acumulado = round2(acumulado + b.totalItem);
       } else {
         // último item absorve o resíduo de arredondamento
-        const restante = round2(totalParceladoProdutos - acumulado);
-        item.produto.valor_unitario = vvUnitarioParaTotal(restante, item.produto.quantidade);
+        b.totalItem = round2(totalParceladoProdutos - acumulado);
       }
     });
 
     console.log(
-      `[payload] valor_unitario reescalado: ${totalProdutosOmie} → ${totalParceladoProdutos} (fator ${fator.toFixed(6)})`
+      `[payload] totais dos itens reescalados: ${totalProdutosOmie} → ${totalParceladoProdutos} (fator ${fator.toFixed(6)})`
     );
     totalProdutosOmie = totalParceladoProdutos;
   }
+
+  // 2) Monta as linhas da Omie (valor unitário com 2 casas, total exato)
+  itensBase.forEach(({ item, index, codigo_produto, descricao, quantidade, totalItem }) => {
+    const linhas = vvLinhasOmieParaTotal(totalItem, quantidade);
+
+    linhas.forEach((ln, sub) => {
+      payload.det.push({
+        ide: {
+          codigo_item_integracao: `${codigoPedidoIntegracao}-${index + 1}${linhas.length > 1 ? "-" + (sub + 1) : ""}`
+        },
+        inf_adic: {
+          peso_bruto: 1,
+          peso_liquido: 1,
+          dados_adicionais_item: obterResumoGrupoParaOmie(item.grupoId)
+        },
+        observacao: {
+          obs_item: numeroOrcamentoTela
+        },
+        produto: {
+          cfop: "5.102",
+          codigo_produto,
+          descricao,
+          ncm: "9403.30.00",
+          quantidade: ln.quantidade,
+          tipo_desconto: "V",
+          unidade: "UN",
+          valor_desconto: 0,
+          valor_unitario: ln.valor_unitario
+        }
+      });
+
+      payload.cabecalho.quantidade_itens++;
+
+      itensConsideradosNoTotal.push({
+        index: index + 1,
+        codigo_produto,
+        descricao,
+        quantidade: ln.quantidade,
+        valor_unitario: ln.valor_unitario,
+        totalItem: round2(ln.quantidade * ln.valor_unitario)
+      });
+    });
+  });
 
   payload.lista_parcelas.parcela = parcelasProdutoPayloadOmie;
 
