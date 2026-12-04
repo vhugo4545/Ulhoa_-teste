@@ -2240,7 +2240,16 @@ async function tentarEnviarComissoes(payload) {
         if (!kommoRes.ok) {
           let errMsg = `HTTP ${kommoRes.status}`;
           if (kommoRes.status === 404) {
-            errMsg = 'Não foi possível encontrar o número de orçamento, ID PDV ou número do pedido';
+            const _orc = (document.getElementById('numeroOrcamento')?.value || '').trim();
+            const _ped = (document.getElementById('numeroPedido')?.value || '').trim();
+            errMsg =
+              'Esta proposta não está vinculada a nenhum card na Kommo. ' +
+              `Procuramos pelo ID PDV (${idProposta})` +
+              (_orc ? `, pelo nº do orçamento (${_orc})` : '') +
+              (_ped ? ` e pelo nº do pedido (${_ped})` : '') +
+              ' — nenhum card tem esses dados. ' +
+              `Para corrigir: no card certo da Kommo, preencha o campo "ID PDV" com ${idProposta} e reenvie. ` +
+              'O pedido na Omie não é afetado.';
           } else {
             try { const body = await kommoRes.json(); errMsg = body?.message || body?.erro || errMsg; } catch(_) {}
           }
