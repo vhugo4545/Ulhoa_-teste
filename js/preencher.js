@@ -789,6 +789,8 @@ ${item.descricao_utilizacao || "Utilização Preencher"}
         });
       }
     })();
+    // Itens já desenhados: aplica de novo os dados do card da Kommo (Assinatura do projeto etc.)
+    window._kommoAplicarCampos?.();
 
     if (typeof renderizarTudo === "function") renderizarTudo();
     if (typeof ativarRecalculoEmTodasTabelas === "function") ativarRecalculoEmTodasTabelas();

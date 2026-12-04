@@ -139,6 +139,18 @@ function verificarBloqueioKommo() {
       el.title = "Atualizado com o card da Kommo";
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }
+    // "Assinatura Projeto" da Kommo → "Assinatura do projeto" (Datas de referência) dos itens
+    // que ainda não têm data. Item com data própria fica como está.
+    if (campos.dataProjetoAssinado) {
+      let mexeu = false;
+      document.querySelectorAll('input[name="dataAssinaturaCliente"]').forEach(inp => {
+        if (inp.value) return;
+        inp.value = campos.dataProjetoAssinado;
+        inp.title = "Assinatura Projeto do card da Kommo";
+        mexeu = true;
+      });
+      if (mexeu) window.atualizarPrazosPDV?.();
+    }
   }
 
   async function gravarKommoNoPdv(campos) {
@@ -153,8 +165,18 @@ function verificarBloqueioKommo() {
       const proposta = await r.json();
       const cf = proposta.camposFormulario = proposta.camposFormulario || {};
       const mudou = Object.entries(campos).filter(([k, v]) => v && String(cf[k] ?? "") !== String(v));
+      // Itens sem "Assinatura do projeto" recebem a Assinatura Projeto do card
+      let itensProjeto = 0;
+      if (campos.dataProjetoAssinado) {
+        (proposta.grupos || []).forEach(g => {
+          if (!g.parametros || typeof g.parametros !== "object" || g.parametros.dataAssinaturaCliente) return;
+          g.parametros.dataAssinaturaCliente = campos.dataProjetoAssinado;
+          itensProjeto++;
+        });
+      }
+      if (itensProjeto) mudou.push(["itens: dataAssinaturaCliente", `${campos.dataProjetoAssinado} (${itensProjeto} item(ns))`]);
       if (!mudou.length) { console.log("[kommo-dados] PDV já está igual à Kommo."); return; }
-      mudou.forEach(([k, v]) => { cf[k] = v; });
+      mudou.forEach(([k, v]) => { if (!k.startsWith("itens:")) cf[k] = v; });
       // Os itens guardam uma cópia da data do contrato (o app de produção usa no prazo)
       if (campos.dataPedidoAssinado) {
         (proposta.grupos || []).forEach(g => {
