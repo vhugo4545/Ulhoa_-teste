@@ -196,7 +196,8 @@
 
     // logo
     const [lx, ly, lx1, ly1] = m.logo;
-    html += `<img class="abs" src="${d.logo}" alt="" style="left:${lx}pt;top:${ly}pt;width:${(lx1 - lx).toFixed(1)}pt;height:${(ly1 - ly).toFixed(1)}pt">`;
+    // a logo cabe na caixa mantendo a proporção (sem esticar); centralizada
+    html += `<div class="abs" style="left:${lx}pt;top:${ly}pt;width:${(lx1 - lx).toFixed(1)}pt;height:${(ly1 - ly).toFixed(1)}pt;display:flex;align-items:center;justify-content:center"><img src="${d.logo}" alt="" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto"></div>`;
 
     // rótulos grandes (item / itens / planta / acabamento) — o texto digitado vem logo depois
     const rotulo = (txt, x, y, tam, fam) => `<div class="abs rot" style="left:${x}pt;top:${y}pt;font:${tam}pt ${fam}">${esc(txt)}</div>`;
