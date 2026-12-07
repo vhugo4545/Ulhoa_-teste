@@ -282,7 +282,13 @@ function verificarBloqueioKommo() {
           btnOmie.disabled = false;
           btnOmie.style.pointerEvents = "";
           btnOmie.style.opacity = "";
+          btnOmie.style.cursor = "";
+          btnOmie.removeAttribute("readonly");
           btnOmie.classList.remove("btn-bloqueado");
+          // "Bloqueia campos" (aplicarBloqueio) tira o onclick de todos os botões: devolve o do Omie
+          if (!btnOmie.getAttribute("onclick") && btnOmie.dataset.onclickOriginal) {
+            btnOmie.setAttribute("onclick", btnOmie.dataset.onclickOriginal);
+          }
         } else {
           btnOmie.style.display = "none";
         }
