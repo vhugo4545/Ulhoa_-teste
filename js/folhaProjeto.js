@@ -19,8 +19,8 @@
       linhas: [[307.6, 498.2, 630.9, 498.2], [307.7, 467.7, 307.7, 566.9], [442.1, 531.4, 442.1, 566.9],
                [630.9, 467.7, 630.9, 566.9], [725.4, 531.4, 725.4, 566.9], [307.7, 531.4, 813.4, 531.4]],
       logo: [43.5, 479.7, 298.7, 550.6],
-      // cabeçalho da folha: item (nº do PDV) + nome, área, prazo do item e QR; o projeto ocupa o resto da moldura
-      cab: { rot: [51.7, 43.2, 18], nomeFim: 725, area: [51.7, 72, 420, 90], prazo: [430, 72, 725, 90], qr: [737, 36, 801, 100] },
+      // cabeçalho da folha: item (nº do PDV) + nome; embaixo dele a área e, abaixo, o prazo do item; QR à direita; o projeto ocupa o resto da moldura
+      cab: { rot: [51.7, 43.2, 18], nomeFim: 725, area: [51.7, 67, 725, 83], prazo: [51.7, 84, 725, 100], qr: [737, 36, 801, 100] },
       area: [40, 104, 801, 430],
       cel: {
         cliente: celula("CLIENTE :", 309.7, 472, [309.7, 482, 629, 497.5], 10),
@@ -40,7 +40,7 @@
       linhas: [[307.1, 498.4, 307.1, 567.1], [435.2, 531.4, 435.2, 566.9], [556.1, 498.4, 556.1, 531.6],
                [623.4, 531.8, 623.4, 567.3], [729.6, 531.4, 729.6, 566.9], [307.3, 531.4, 813.5, 531.4]],
       logo: [41.1, 504.5, 296.3, 559],
-      cab: { rot: [35.1, 44.8, 18], nomeFim: 725, area: [35.1, 72, 420, 90], prazo: [430, 72, 725, 90], qr: [737, 36, 801, 100] },
+      cab: { rot: [35.1, 44.8, 18], nomeFim: 725, area: [35.1, 67, 725, 83], prazo: [35.1, 84, 725, 100], qr: [737, 36, 801, 100] },
       area: [40, 104, 801, 398],
       cel: {
         cliente: celula("CLIENTE :", 309.1, 502.1, [309.1, 511.5, 554, 530.5], 10),
@@ -58,7 +58,7 @@
       linhas: [[28.3, 754, 567.1, 754], [254.9, 754, 254.9, 822.7], [254.9, 787.2, 566.9, 787.2], [377, 754, 377, 787.2],
                [341.8, 787.2, 341.8, 822.7], [440.1, 787, 440.1, 822.5], [502, 786.6, 502, 822]],
       logo: [33.7, 762.1, 240.9, 816.6],
-      cab: { rot: [40, 40, 14], nomeFim: 480, area: [40, 66, 290, 84], prazo: [290, 66, 480, 84], qr: [490, 34, 555, 99] },
+      cab: { rot: [40, 40, 14], nomeFim: 480, area: [40, 62, 480, 79], prazo: [40, 81, 480, 98], qr: [490, 34, 555, 99] },
       area: [40, 106, 555, 745],
       cel: {
         cliente: celula("CLIENTE :", 256.9, 755.7, [256.9, 766, 375.5, 786.5], 8),
@@ -222,8 +222,9 @@
       const aj = ajustar(txt, e - a, f - b, 10, 6, FONTE_CARIMBO);
       return `<div class="abs val esq" style="left:${a}pt;top:${b}pt;width:${e - a}pt;height:${f - b}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
     };
-    if (d.area) html += linhaCab("ÁREA: " + d.area, h.area);
-    if (d.prazo) html += linhaCab("PRAZO DO ITEM: " + d.prazo, h.prazo);
+    // área e prazo um embaixo do outro, logo abaixo do nome do item (sem área, o prazo sobe para a primeira linha)
+    const linhasCab = [d.area && "ÁREA: " + d.area, d.prazo && "PRAZO DO ITEM: " + d.prazo].filter(Boolean);
+    linhasCab.forEach((t, i) => { html += linhaCab(t, i ? h.prazo : h.area); });
     if (d.qr) html += `<div class="abs" style="left:${h.qr[0]}pt;top:${h.qr[1]}pt;width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
 
     if (m === MODELOS.com) {
@@ -327,9 +328,9 @@
     const cv = document.createElement("canvas");
     cv.width = Math.round(v.width); cv.height = Math.round(v.height);
     const ctx = cv.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
-    await pg.render({ canvasContext: ctx, viewport: v }).promise;
-    return cv.toDataURL("image/jpeg", 0.92);
+    // PNG sem fundo: a página do PDF é desenhada sobre transparente (no PNG baixado não sobra fundo branco)
+    await pg.render({ canvasContext: ctx, viewport: v, background: "rgba(0,0,0,0)" }).promise;
+    return cv.toDataURL("image/png");
   }
   async function logoDataUrl() {
     try { if (typeof carregarLogoBase64 === "function") { const b = await carregarLogoBase64("../js/logo.jpg"); if (b) return b; } } catch (_) {}
@@ -521,6 +522,17 @@
     });
   }
   const baixarBlob = (blob, nome) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  // PNG sem nenhum fundo branco: o branco (logo .jpg, imagem do projeto, caixa da lista) vira transparente;
+  // quase branco fica parcialmente transparente, para não sobrar contorno claro
+  function semBranco(cv) {
+    const ctx = cv.getContext("2d"), img = ctx.getImageData(0, 0, cv.width, cv.height), p = img.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const mn = Math.min(p[i], p[i + 1], p[i + 2]);
+      if (mn >= 250) p[i + 3] = 0;
+      else if (mn >= 235) p[i + 3] = Math.round(p[i + 3] * (250 - mn) / 15);
+    }
+    ctx.putImageData(img, 0, 0);
+  }
   async function exportarFolhas(html, m, saida, nome) {
     await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
     if (saida === "pdf") await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
@@ -532,13 +544,14 @@
       const doc = fr.contentDocument;
       // PNG sai com fundo transparente (só as linhas, textos, imagem e logo); o PDF sai com a folha branca
       const fundo = saida === "png" ? "transparent" : "#fff";
-      const st = doc.createElement("style"); st.textContent = `html,body{background:${fundo}!important}.pag{margin:0!important;box-shadow:none!important;background:${fundo}!important}`; doc.head.appendChild(st);
+      const st = doc.createElement("style"); st.textContent = `html,body{background:${fundo}!important}.pag{margin:0!important;box-shadow:none!important;background:${fundo}!important}${saida === "png" ? ".fp-lista{background:transparent!important}" : ""}`; doc.head.appendChild(st);
       await Promise.all(Array.from(doc.images).map((i) => (i.complete ? 1 : new Promise((r) => { i.onload = i.onerror = r; }))));
       if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
       const pags = Array.from(doc.querySelectorAll(".pag"));
       const canvases = [];
       for (const p of pags) canvases.push(await window.html2canvas(p, { scale: 2.5, backgroundColor: saida === "png" ? null : "#ffffff", useCORS: true, logging: false }));
       if (saida === "png") {
+        canvases.forEach(semBranco);
         for (let i = 0; i < canvases.length; i++) {
           const blob = await new Promise((r) => canvases[i].toBlob(r, "image/png"));
           baixarBlob(blob, nome + (canvases.length > 1 ? " - folha " + String(i + 1).padStart(2, "0") : "") + ".png");
