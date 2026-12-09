@@ -199,42 +199,45 @@
     // a logo cabe na caixa mantendo a proporção (sem esticar); centralizada
     html += `<div class="abs" style="left:${lx}pt;top:${ly}pt;width:${(lx1 - lx).toFixed(1)}pt;height:${(ly1 - ly).toFixed(1)}pt;display:flex;align-items:center;justify-content:center"><img src="${d.logo}" alt="" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto"></div>`;
 
+    // cada informação da folha pode ser arrastada na pré-visualização: d.mover = { id: { dx, dy } } (deslocamento em pt)
+    const mv = (id) => { const o = (d.mover && d.mover[id]) || {}; return { dx: +o.dx || 0, dy: +o.dy || 0 }; };
+    const pos = (id, x, y) => { const o = mv(id); return `data-fpm="${id}" style="left:${+(x + o.dx).toFixed(2)}pt;top:${+(y + o.dy).toFixed(2)}pt;`; };
     // rótulos grandes (item / itens / planta / acabamento) — o texto digitado vem logo depois
-    const rotulo = (txt, x, y, tam, fam) => `<div class="abs rot" style="left:${x}pt;top:${y}pt;font:${tam}pt ${fam}">${esc(txt)}</div>`;
-    const complemento = (rot, x, y, tam, fam, valor, xmax, ymax) => {
+    const rotulo = (txt, x, y, tam, fam, id) => `<div class="abs rot" ${pos(id, x, y)}font:${tam}pt ${fam}">${esc(txt)}</div>`;
+    const complemento = (rot, x, y, tam, fam, valor, xmax, ymax, id) => {
       if (!valor) return "";
       const x0 = x + larguraPt(rot, tam, fam) + 10;
       const caixa = [x0, y, xmax, ymax];
       const aj = ajustar(valor, caixa[2] - caixa[0], caixa[3] - caixa[1], 12, 6, FONTE_CARIMBO);
-      return `<div class="abs val esq" style="left:${x0}pt;top:${y}pt;width:${xmax - x0}pt;height:${ymax - y}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
+      return `<div class="abs val esq" ${pos(id, x0, y)}width:${xmax - x0}pt;height:${ymax - y}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
     };
     // cabeçalho: ITEM nº (numeração do PDV) + nome do item, ÁREA, PRAZO DO ITEM e QR do item
     const h = m.cab;
     const rotItem = m === MODELOS.sem ? (d.itens || "ITENS") : (d.item || (m === MODELOS.com ? "ITEM 01" : ""));
     if (rotItem) {
-      html += rotulo(rotItem, h.rot[0], h.rot[1], h.rot[2], FONTE_ROTULO);
+      html += rotulo(rotItem, h.rot[0], h.rot[1], h.rot[2], FONTE_ROTULO, "titulo");
       if (d.itemNome) {
         const x0 = h.rot[0] + larguraPt(rotItem, h.rot[2], FONTE_ROTULO) + 12, y0 = h.rot[1] - 2, y1 = h.rot[1] + h.rot[2] + 8;
         const aj = ajustar(d.itemNome, h.nomeFim - x0, y1 - y0, 12, 6, FONTE_CARIMBO);
-        html += `<div class="abs val esq" style="left:${x0}pt;top:${y0}pt;width:${h.nomeFim - x0}pt;height:${y1 - y0}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
+        html += `<div class="abs val esq" ${pos("titulo", x0, y0)}width:${h.nomeFim - x0}pt;height:${y1 - y0}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
       }
     }
-    const linhaCab = (txt, [a, b, e, f]) => {
+    const linhaCab = (txt, [a, b, e, f], id) => {
       const aj = ajustar(txt, e - a, f - b, 10, 6, FONTE_CARIMBO);
-      return `<div class="abs val esq" style="left:${a}pt;top:${b}pt;width:${e - a}pt;height:${f - b}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
+      return `<div class="abs val esq" ${pos(id, a, b)}width:${e - a}pt;height:${f - b}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
     };
     // área e prazo um embaixo do outro, logo abaixo do nome do item (sem área, o prazo sobe para a primeira linha)
-    const linhasCab = [d.area && "ÁREA: " + d.area, d.prazo && "PRAZO DO ITEM: " + d.prazo].filter(Boolean);
-    linhasCab.forEach((t, i) => { html += linhaCab(t, i ? h.prazo : h.area); });
-    if (d.qr) html += `<div class="abs" style="left:${h.qr[0]}pt;top:${h.qr[1]}pt;width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
+    const linhasCab = [d.area && ["area", "ÁREA: " + d.area], d.prazo && ["prazo", "PRAZO DO ITEM: " + d.prazo]].filter(Boolean);
+    linhasCab.forEach(([id, t], i) => { html += linhaCab(t, i ? h.prazo : h.area, id); });
+    if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
 
     if (m === MODELOS.com) {
-      html += rotulo("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO);
-      html += complemento("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, d.acabamento, 801, 463);
+      html += rotulo("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, "acab");
+      html += complemento("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, d.acabamento, 801, 463, "acab");
     } else if (m === MODELOS.sem) {
-      html += rotulo("PLANTA", 46.1, 408, 16, FONTE_PLANTA);
-      html += rotulo("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO);
-      html += complemento("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, d.acabamento, 801, 495);
+      html += rotulo("PLANTA", 46.1, 408, 16, FONTE_PLANTA, "planta");
+      html += rotulo("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, "acab");
+      html += complemento("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, d.acabamento, 801, 495, "acab");
     }
 
     // carimbo: rótulos fixos + valores quebrados/ajustados dentro de cada célula
@@ -380,7 +383,7 @@
     const objs = [];
     if (imagem) objs.push({ tipo: "img", sel: ".fp-imagem", pos: Object.assign({}, posImg || encaixar(m, nat)), ratio: nat.w / nat.h, cor: "#2563eb" });
     if (lista && lista.length > 1) objs.push({ tipo: "lista", sel: ".fp-lista", pos: Object.assign({}, posLista || listaPadrao(m, lista)), cor: "#16a34a" });
-    if (!objs.length) return null;
+    const mover = JSON.parse(JSON.stringify(folha.mover || {}));     // deslocamento de cada informação (título, área, prazo, QR, acabamento…)
     const oImg = objs.find((o) => o.tipo === "img"), oLista = objs.find((o) => o.tipo === "lista");
     const logo = await logoDataUrl();
     const html = montarHtml(chave, [Object.assign({}, folha, { imagem, pos: oImg ? oImg.pos : null, lista, listaPos: oLista ? oLista.pos : null })], logo, cabecalho, false);
@@ -391,15 +394,18 @@
       ov.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.75);z-index:100000;display:flex;flex-direction:column;font-family:Inter,Arial,sans-serif;";
       const bt = (id, txt, cor, fundo) => `<button type="button" id="${id}" style="border:${fundo ? "none" : "1px solid #d1d5db"};background:${fundo || "#fff"};color:${cor};padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;">${txt}</button>`;
       const ajuda = [oImg ? "<b style='color:#2563eb'>imagem</b> (sempre atrás da moldura e do carimbo)" : "", oLista ? "<b style='color:#16a34a'>lista dos itens</b>" : ""].filter(Boolean).join(" e ");
+      const ajudaTxt = "Clique e arraste <b style='color:#9333ea'>qualquer informação</b> (item, área, prazo, QR, acabamento) para mudar de lugar."
+        + (ajuda ? ` Na ${ajuda}: arraste para mover e puxe um canto para mudar o tamanho.` : "");
       ov.innerHTML = `
         <div style="background:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;">
           <div style="flex:1 1 260px;min-width:0;">
             <div style="font-weight:700;font-size:15px;color:#111827;">${esc(titulo)}</div>
-            <div style="font-size:12px;color:#4b5563;">Arraste para mover e puxe um canto para mudar o tamanho: ${ajuda}.${oImg ? " Roda do mouse: zoom da imagem." : ""}</div>
+            <div style="font-size:12px;color:#4b5563;">${ajudaTxt}${oImg ? " Roda do mouse: zoom da imagem." : ""}</div>
           </div>
           ${oImg ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#111827;"><input type="checkbox" id="fpv-prop" checked> Manter proporção</label>
           <span id="fpv-tam" style="font-size:12px;color:#6b7280;min-width:90px;"></span>${bt("fpv-encaixar", "Encaixar na moldura", "#111827")}` : ""}
           ${oLista ? bt("fpv-lista-pad", "Lista no padrão", "#111827") : ""}
+          ${bt("fpv-txt-pad", "Textos no lugar padrão", "#111827")}
           ${bt("fpv-cancelar", "Cancelar", "#111827")}
           ${bt("fpv-aplicar", "Aplicar", "#fff", "#b45309")}
         </div>
@@ -427,14 +433,15 @@
       const tecla = (e) => { if (e.key === "Escape") sair(null); };
       document.addEventListener("keydown", tecla);
       ov.querySelector("#fpv-cancelar").onclick = () => sair(null);
-      ov.querySelector("#fpv-aplicar").onclick = () => sair({ img: oImg ? arred(oImg.pos) : undefined, lista: oLista ? arred(oLista.pos) : undefined });
+      ov.querySelector("#fpv-aplicar").onclick = () => sair({ img: oImg ? arred(oImg.pos) : undefined, lista: oLista ? arred(oLista.pos) : undefined, mover });
 
       frame.onload = () => {
         const doc = frame.contentDocument;
         const st = doc.createElement("style");
         // na pré-visualização só a imagem, a lista e as alças recebem o mouse; o resto (moldura, textos) fica "transparente" ao clique
         st.textContent = `html,body{overflow:hidden;background:#fff!important}.pag{margin:0!important;box-shadow:none!important}
-          .pag *{pointer-events:none}.pag .fp-imagem,.pag .fp-lista{pointer-events:auto;cursor:move;user-select:none;-webkit-user-drag:none}
+          .pag *{pointer-events:none}.pag .fp-imagem,.pag .fp-lista,.pag [data-fpm]{pointer-events:auto;cursor:move;user-select:none;-webkit-user-drag:none}
+          .pag [data-fpm]{outline:1px dashed rgba(147,51,234,.35);outline-offset:1px}.pag [data-fpm].fp-on{outline:1.5px solid #9333ea;background:rgba(147,51,234,.06)}
           .fp-caixa{position:absolute;border:1.5px dashed;pointer-events:none;z-index:50}
           .fp-alca{position:absolute;width:12px;height:12px;background:#fff;border:2px solid;border-radius:3px;pointer-events:auto;z-index:51}`;
         doc.head.appendChild(st);
@@ -479,7 +486,7 @@
           }));
         });
         doc.addEventListener("pointermove", (e) => {
-          if (!arr) return;
+          if (!arr || arr.txt) return;
           const p = pt(e), o = arr.o, pos = o.pos;
           if (arr.tipo === "mover") { pos.x = p.x - arr.ox; pos.y = p.y - arr.oy; }
           else {
@@ -491,7 +498,35 @@
           }
           desenhar(o);
         });
-        const soltar = () => { arr = null; };
+        // textos e QR: arrastar move junto tudo o que é da mesma informação (ex.: "ITEM 01" e o nome do item)
+        const grupo = (id) => Array.from(doc.querySelectorAll(`[data-fpm="${id}"]`));
+        doc.querySelectorAll("[data-fpm]").forEach((el) => {
+          el.dataset.x0 = parseFloat(el.style.left); el.dataset.y0 = parseFloat(el.style.top);   // posição já com o deslocamento atual
+          el.addEventListener("pointerover", () => grupo(el.dataset.fpm).forEach((g) => g.classList.add("fp-on")));
+          el.addEventListener("pointerout", () => { if (!arr) grupo(el.dataset.fpm).forEach((g) => g.classList.remove("fp-on")); });
+          el.addEventListener("pointerdown", (e) => {
+            e.preventDefault(); el.setPointerCapture(e.pointerId);
+            const id = el.dataset.fpm, p = pt(e), o = mover[id] || { dx: 0, dy: 0 };
+            arr = { txt: id, px: p.x, py: p.y, dx0: +o.dx || 0, dy0: +o.dy || 0, els: grupo(id) };
+          });
+        });
+        doc.addEventListener("pointermove", (e) => {
+          if (!arr || !arr.txt) return;
+          const p = pt(e), dx = p.x - arr.px, dy = p.y - arr.py;
+          mover[arr.txt] = { dx: +(arr.dx0 + dx).toFixed(1), dy: +(arr.dy0 + dy).toFixed(1) };
+          arr.els.forEach((g) => { g.style.left = +g.dataset.x0 + dx + "pt"; g.style.top = +g.dataset.y0 + dy + "pt"; });
+        });
+        const soltar = () => {
+          if (arr && arr.txt) arr.els.forEach((g) => { g.dataset.x0 = parseFloat(g.style.left); g.dataset.y0 = parseFloat(g.style.top); g.classList.remove("fp-on"); });
+          arr = null;
+        };
+        ov.querySelector("#fpv-txt-pad").onclick = () => {
+          doc.querySelectorAll("[data-fpm]").forEach((g) => {
+            const o = mover[g.dataset.fpm] || {}, x = parseFloat(g.style.left) - (+o.dx || 0), y = parseFloat(g.style.top) - (+o.dy || 0);
+            g.dataset.x0 = x; g.dataset.y0 = y; g.style.left = x + "pt"; g.style.top = y + "pt";
+          });
+          Object.keys(mover).forEach((k) => delete mover[k]);
+        };
         doc.addEventListener("pointerup", soltar); doc.addEventListener("pointercancel", soltar);
         // roda do mouse: zoom da imagem em volta do cursor (mantém a proporção atual)
         if (oImg) doc.addEventListener("wheel", (e) => {
@@ -703,20 +738,21 @@
         const caixaAj = div.querySelector('[data-c="ajuste"]'), txtAj = div.querySelector('[data-c="ajusteTxt"]');
         const mostrarAjuste = () => {
           const varios = selecionados(div).length > 1;
-          caixaAj.style.display = div._img || varios ? "flex" : "none";
+          caixaAj.style.display = "flex";
           const partes = [];
+          const nMov = Object.keys(div._mover || {}).length;
+          partes.push(nMov ? `✓ ${nMov} informaç${nMov > 1 ? "ões" : "ão"} mudada${nMov > 1 ? "s" : ""} de lugar` : "informações no lugar padrão");
           if (div._img) partes.push(div._pos ? "✓ imagem ajustada" : "imagem encaixada na moldura");
           if (varios) partes.push(div._listaPos ? "✓ lista dos itens ajustada" : "lista dos itens no canto da moldura");
           txtAj.textContent = partes.length ? partes[0][0].toUpperCase() + partes.join(" · ").slice(1) + "." : "";
         };
         const abrirPrevia = async () => {
           const sel = selecionados(div);
-          if (!div._img && sel.length < 2) return;
           const erro = j.box.querySelector("#fp-erro");
           try {
-            const folha = Object.assign(lerFolha(div), { folha: String(i + 1).padStart(2, "0") + "/" + String(lista.children.length).padStart(2, "0") });
+            const folha = Object.assign(lerFolha(div), { folha: String(i + 1).padStart(2, "0") + "/" + String(lista.children.length).padStart(2, "0"), mover: div._mover || {} });
             const res = await preVisualizar(chave, m, folha, d, div._img, div._pos, sel.length > 1 ? sel : null, div._listaPos, `Pré-visualização · ${m.nome} · Folha ${String(i + 1).padStart(2, "0")}`);
-            if (res) { if (res.img) div._pos = res.img; if (res.lista) div._listaPos = res.lista; }
+            if (res) { if (res.img) div._pos = res.img; if (res.lista) div._listaPos = res.lista; if (res.mover) div._mover = res.mover; }
             mostrarAjuste();
           } catch (e) { erro.textContent = e.message || "Não consegui abrir a pré-visualização."; erro.style.display = "block"; }
         };
@@ -737,6 +773,7 @@
         arqIn.addEventListener("change", carregarArquivo);
         pagIn.addEventListener("change", () => { const f = arqIn.files[0]; if (f && f.type === "application/pdf") carregarArquivo(); });
         div.querySelector('[data-c="ajustar"]').onclick = abrirPrevia;
+        mostrarAjuste();                                     // "Ajustar na folha" sempre disponível (mudar informações de lugar)
       }
     };
     // campos de uma folha (o que vai no cabeçalho e no carimbo, sem a imagem e o QR)
@@ -766,6 +803,7 @@
         folhas.push(Object.assign(lerFolha(div), {
           imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
           lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
+          mover: div._mover || {},                                 // informações arrastadas para outro lugar na pré-visualização
           qr: link ? await qrSvg(link) : "",
         }));
       }
@@ -784,7 +822,7 @@
       ov.id = "popup-folha-revisao";
       ov.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.78);z-index:100000;display:flex;flex-direction:column;font-family:Inter,Arial,sans-serif;";
       const bt = (id, txt, cor, fundo, extra) => `<button type="button" ${id ? `id="${id}"` : ""} ${extra || ""} style="border:${fundo ? "none" : "1px solid #d1d5db"};background:${fundo || "#fff"};color:${cor};padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;white-space:nowrap;">${txt}</button>`;
-      const ajustaveis = divs.map((dv, i) => (dv._img || selecionados(dv).length > 1 ? i : -1)).filter((i) => i >= 0);
+      const ajustaveis = divs.map((dv, i) => i);           // toda folha pode ser ajustada (mudar informações de lugar)
       ov.innerHTML = `
         <div style="background:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;">
           <div style="flex:1 1 240px;min-width:0;">
