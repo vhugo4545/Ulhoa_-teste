@@ -199,7 +199,8 @@
     // a logo cabe na caixa mantendo a proporção (sem esticar); centralizada
     html += `<div class="abs" style="left:${lx}pt;top:${ly}pt;width:${(lx1 - lx).toFixed(1)}pt;height:${(ly1 - ly).toFixed(1)}pt;display:flex;align-items:center;justify-content:center"><img src="${d.logo}" alt="" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto"></div>`;
 
-    // cada informação da folha pode ser arrastada na pré-visualização: d.mover = { id: { dx, dy } } (deslocamento em pt)
+    // cada informação da folha pode ser arrastada sozinha na pré-visualização: d.mover = { id: { dx, dy } } (deslocamento em pt)
+    // ids: itemNum ("ITEM 01"), itemNome, area, prazo, qr, acabRot ("ACABAMENTO"), acabVal (o acabamento digitado), planta
     const mv = (id) => { const o = (d.mover && d.mover[id]) || {}; return { dx: +o.dx || 0, dy: +o.dy || 0 }; };
     const pos = (id, x, y) => { const o = mv(id); return `data-fpm="${id}" style="left:${+(x + o.dx).toFixed(2)}pt;top:${+(y + o.dy).toFixed(2)}pt;`; };
     // rótulos grandes (item / itens / planta / acabamento) — o texto digitado vem logo depois
@@ -215,11 +216,11 @@
     const h = m.cab;
     const rotItem = m === MODELOS.sem ? (d.itens || "ITENS") : (d.item || (m === MODELOS.com ? "ITEM 01" : ""));
     if (rotItem) {
-      html += rotulo(rotItem, h.rot[0], h.rot[1], h.rot[2], FONTE_ROTULO, "titulo");
+      html += rotulo(rotItem, h.rot[0], h.rot[1], h.rot[2], FONTE_ROTULO, "itemNum");
       if (d.itemNome) {
         const x0 = h.rot[0] + larguraPt(rotItem, h.rot[2], FONTE_ROTULO) + 12, y0 = h.rot[1] - 2, y1 = h.rot[1] + h.rot[2] + 8;
         const aj = ajustar(d.itemNome, h.nomeFim - x0, y1 - y0, 12, 6, FONTE_CARIMBO);
-        html += `<div class="abs val esq" ${pos("titulo", x0, y0)}width:${h.nomeFim - x0}pt;height:${y1 - y0}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
+        html += `<div class="abs val esq" ${pos("itemNome", x0, y0)}width:${h.nomeFim - x0}pt;height:${y1 - y0}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
       }
     }
     const linhaCab = (txt, [a, b, e, f], id) => {
@@ -232,12 +233,12 @@
     if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
 
     if (m === MODELOS.com) {
-      html += rotulo("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, "acab");
-      html += complemento("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, d.acabamento, 801, 463, "acab");
+      html += rotulo("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, "acabRot");
+      html += complemento("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, d.acabamento, 801, 463, "acabVal");
     } else if (m === MODELOS.sem) {
       html += rotulo("PLANTA", 46.1, 408, 16, FONTE_PLANTA, "planta");
-      html += rotulo("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, "acab");
-      html += complemento("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, d.acabamento, 801, 495, "acab");
+      html += rotulo("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, "acabRot");
+      html += complemento("ACABAMENTO", 42.3, 468.9, 18, FONTE_ROTULO, d.acabamento, 801, 495, "acabVal");
     }
 
     // carimbo: rótulos fixos + valores quebrados/ajustados dentro de cada célula
@@ -394,7 +395,7 @@
       ov.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.75);z-index:100000;display:flex;flex-direction:column;font-family:Inter,Arial,sans-serif;";
       const bt = (id, txt, cor, fundo) => `<button type="button" id="${id}" style="border:${fundo ? "none" : "1px solid #d1d5db"};background:${fundo || "#fff"};color:${cor};padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;">${txt}</button>`;
       const ajuda = [oImg ? "<b style='color:#2563eb'>imagem</b> (sempre atrás da moldura e do carimbo)" : "", oLista ? "<b style='color:#16a34a'>lista dos itens</b>" : ""].filter(Boolean).join(" e ");
-      const ajudaTxt = "Clique e arraste <b style='color:#9333ea'>qualquer informação</b> (item, área, prazo, QR, acabamento) para mudar de lugar."
+      const ajudaTxt = "Clique e arraste <b style='color:#9333ea'>cada informação</b> separadamente (nº do item, nome, área, prazo, QR, “ACABAMENTO” e o acabamento) para mudar de lugar."
         + (ajuda ? ` Na ${ajuda}: arraste para mover e puxe um canto para mudar o tamanho.` : "");
       ov.innerHTML = `
         <div style="background:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;">
@@ -498,7 +499,7 @@
           }
           desenhar(o);
         });
-        // textos e QR: arrastar move junto tudo o que é da mesma informação (ex.: "ITEM 01" e o nome do item)
+        // textos e QR: cada informação se move sozinha
         const grupo = (id) => Array.from(doc.querySelectorAll(`[data-fpm="${id}"]`));
         doc.querySelectorAll("[data-fpm]").forEach((el) => {
           el.dataset.x0 = parseFloat(el.style.left); el.dataset.y0 = parseFloat(el.style.top);   // posição já com o deslocamento atual
