@@ -231,8 +231,11 @@
       return `<div class="abs val esq" ${pos(id, a, b)}width:${e - a}pt;height:${f - b}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
     };
     // área e prazo um embaixo do outro, logo abaixo do nome do item (sem área, o prazo sobe para a primeira linha)
-    const linhasCab = [d.area && ["area", "ÁREA: " + d.area], d.prazo && ["prazo", "PRAZO DO ITEM: " + d.prazo]].filter(Boolean);
-    linhasCab.forEach(([id, t], i) => { html += linhaCab(t, i ? h.prazo : h.area, id); });
+    const linhasCab = [d.area && ["area", "ÁREA: " + d.area], d.prazo && ["prazo", "PRAZO DO ITEM: " + d.prazo], d.carac && ["carac", d.carac.toUpperCase()]].filter(Boolean);
+    // até 2 linhas: as caixas do modelo; com 3, o mesmo espaço dividido em três
+    const alt3 = (h.prazo[3] - h.area[1]) / 3;
+    const caixas = linhasCab.length < 3 ? [h.area, h.prazo] : [0, 1, 2].map((i) => [h.area[0], h.area[1] + i * alt3, h.area[2], h.area[1] + (i + 1) * alt3]);
+    linhasCab.forEach(([id, t], i) => { html += linhaCab(t, caixas[i], id); });
     if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
 
     if (m === MODELOS.com) {
@@ -354,7 +357,8 @@
       const gid = c.grupoId;
       const area = (document.querySelector(`input[data-id-grupo='${gid}'][placeholder='Ambiente']`)?.value || document.getElementById("titulo-accordion-" + gid)?.textContent || "").trim();
       const prazo = (document.querySelector(`#${gid}-aba3 input[name="previsaoEntrega"]`)?.value || "").trim();
-      return { item: c.item, nome: c.nome, area, prazo, codigo: c.codigo };
+      const carac = window.caracteristicasTexto ? window.caracteristicasTexto(gid) : "";
+      return { item: c.item, nome: c.nome, area, prazo, codigo: c.codigo, carac };
     });
   }
   const prazoTexto = (p) => (/^\d+$/.test(String(p || "")) ? p + " dias úteis" : String(p || ""));
@@ -594,7 +598,7 @@
   // [id, nome no arquivo, o que aparece no PNG (filhos diretos da folha)]
   const ELEMENTOS = [
     ["carimbo", "Carimbo", "svg, .fp-logo, .rotc, .val:not([data-fpm])"],
-    ["item", "Item", '[data-fpm="itemNum"], [data-fpm="itemNome"], [data-fpm="area"], [data-fpm="prazo"]'],
+    ["item", "Item", '[data-fpm="itemNum"], [data-fpm="itemNome"], [data-fpm="area"], [data-fpm="prazo"], [data-fpm="carac"]'],
     ["planta", "Planta", '[data-fpm="planta"]'],
     ["acabamento", "Acabamento", '[data-fpm="acabRot"], [data-fpm="acabVal"]'],
     ["qr", "QR code", '[data-fpm="qr"]'],
@@ -760,6 +764,7 @@
         set("itemNome", "");
         set("area", unicos(sel.map((x) => x.area)).join(", "));
         set("prazo", unicos(sel.map((x) => prazoTexto(x.prazo))).join(" / "));
+        set("carac", unicos(sel.map((x) => x.carac)).join(" / "));
         return;
       }
       const it = sel[0];
@@ -768,6 +773,7 @@
       set("itemNome", it ? it.nome : "");
       set("area", it ? it.area : "");
       set("prazo", it ? prazoTexto(it.prazo) : "");
+      set("carac", it ? it.carac : "");
     };
     const desenharLinhas = () => {
       const n = Math.min(30, Math.max(1, parseInt(j.box.querySelector("#fp-qtd").value, 10) || 1));
@@ -798,6 +804,7 @@
             ${campo("Área", "area", "área do pedido")}
             ${campo("Prazo do item", "prazo", "ex.: 15 dias úteis")}
           </div>
+          <div style="margin-bottom:8px;">${campo("Características do produto", "carac", "Ao ar livre · Formato")}</div>
           <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:8px;">
             ${m.campos.includes("fixacao") ? campo("Tipo de fixação", "fixacao", "ex.: chumbador químico", herda("fixacao")) : ""}
             ${m.campos.includes("acabamento") ? campo("Acabamento", "acabamento", "ex.: aço inox escovado", herda("acabamento")) : ""}
@@ -859,7 +866,7 @@
       const val = (c) => (div.querySelector(`[data-c="${c}"]`)?.value || "").trim();
       const rev = val("revisao");
       return {
-        item: val("item"), itens: val("itens"), itemNome: val("itemNome"), area: val("area"), prazo: val("prazo"),
+        item: val("item"), itens: val("itens"), itemNome: val("itemNome"), area: val("area"), prazo: val("prazo"), carac: val("carac"),
         fixacao: val("fixacao"), acabamento: val("acabamento"),
         data: (dataBR(val("dataDesenho")) || d.data) + (rev ? (chave === "ver" ? "\nREV " : " · REV ") + rev : ""),   // vertical: célula estreita, revisão numa linha própria
       };

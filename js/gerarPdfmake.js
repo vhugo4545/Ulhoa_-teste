@@ -20,6 +20,12 @@ function parseBoldPdf(text, baseOpts) {
   return result.length ? result : [{ text: text, ...baseOpts }];
 }
 
+// Célula "Descrição" dos relatórios: características do produto em negrito na primeira linha, depois a descrição
+function _descComCarac(p) {
+  const desc = { text: parseBoldPdf(p.descricao, {}), fontSize: 8 };
+  return p.carac ? { stack: [{ text: p.carac, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, desc] } : desc;
+}
+
 async function carregarPdfmake() {
   if (window.pdfMake) return;
   await new Promise((resolve, reject) => {
@@ -643,7 +649,8 @@ async function gerarOrdemDeServicoPdfmake(gruposOcultarProduto) {
       .filter(x => x.descricao && x.descricao !== '-');
 
     const nomeGrupo = document.querySelector(`#${grupoId} span[id^='titulo-accordion-']`)?.textContent?.trim() || grupoId;
-    gruposDados.push({ grupoId, nomeGrupo, nomeAmbiente, resumoGrupo, informacoesProduto, previsaoEntrega, itens });
+    const carac = sanitize(window.caracteristicasTexto?.(grupoId) || '');
+    gruposDados.push({ grupoId, nomeGrupo, nomeAmbiente, resumoGrupo, informacoesProduto, previsaoEntrega, itens, carac });
   });
 
   const logoBase64 = await carregarLogoBase64('../js/logo.jpg');
@@ -877,6 +884,7 @@ async function gerarOrdemDeServicoPdfmake(gruposOcultarProduto) {
 
     // Cabeçalho bold (bloco separado — NÃO repete quando a tabela quebra)
     const tituloItem = { text: `ITEM ${num}   |   AMBIENTE: ${nomeAmbUp}`, bold: true, fontSize: 11, fillColor: '#e5e7eb', alignment: 'center', margin: [0, 5, 0, 5] };
+    const caracItem = g.carac ? [{ text: g.carac.toUpperCase(), bold: true, fontSize: 9, margin: [0, 3, 0, 0] }] : [];
     const qrs = g.qrs || [];
     content.push({
       table: qrs.length ? {
@@ -884,8 +892,9 @@ async function gerarOrdemDeServicoPdfmake(gruposOcultarProduto) {
         body: [[
           { stack: [
               { text: tituloItem.text, bold: true, fontSize: 11 },
+              ...caracItem,
               { text: 'Leia o QR no app de produção para iniciar e parar as etapas', fontSize: 7, color: '#555', margin: [0, 3, 0, 0] }
-            ], fillColor: '#e5e7eb', alignment: 'center', margin: [0, 44, 0, 0] },
+            ], fillColor: '#e5e7eb', alignment: 'center', margin: [0, caracItem.length ? 38 : 44, 0, 0] },
           { columns: qrs.map(q => ({ width: 'auto', stack: [
               q.texto ? { qr: q.texto, fit: 118, eccLevel: 'M', alignment: 'center' } : { canvas: [{ type: 'rect', x: 0, y: 0, w: 118, h: 118, lineWidth: 1, lineColor: '#999999' }], alignment: 'center' },
               { text: q.rotulo, fontSize: 6, alignment: 'center', margin: [0, 2, 0, 0], width: 118 },
@@ -894,7 +903,9 @@ async function gerarOrdemDeServicoPdfmake(gruposOcultarProduto) {
         ]]
       } : {
         widths: ['*'],
-        body: [[tituloItem]]
+        body: [[caracItem.length
+          ? { stack: [{ text: tituloItem.text, bold: true, fontSize: 11 }, ...caracItem], fillColor: '#e5e7eb', alignment: 'center', margin: [0, 5, 0, 5] }
+          : tituloItem]]
       },
       layout: qrs.length ? { defaultBorder: true, paddingTop: () => 4, paddingBottom: () => 4, vLineWidth: () => 1, hLineWidth: () => 1 } : { defaultBorder: true },
       margin: [0, 8, 0, 0],
@@ -1173,7 +1184,8 @@ async function gerarRelatorioEntregaPdfmake() {
       const previsao = document.querySelector(`#${id}-aba3 input[name="previsaoEntrega"]`)?.value?.trim() || '';
       const infoExtra = document.querySelector(`#${id}-aba3 textarea[name="informacoesProduto"]`)?.value?.trim() || '';
       const prazo = [previsao, infoExtra].filter(Boolean).join(' | ');
-      return { seq: idx + 1, titulo: sanitize(titulo), qtd, unidade, descricao: sanitize(desc), prazo: sanitize(prazo) };
+      const carac = window.caracteristicasTexto?.(id) || '';
+      return { seq: idx + 1, titulo: sanitize(titulo), qtd, unidade, descricao: sanitize(desc), prazo: sanitize(prazo), carac: sanitize(carac) };
     });
 
   const logoBase64 = await carregarLogoBase64('../js/logo.jpg');
@@ -1292,7 +1304,7 @@ async function gerarRelatorioEntregaPdfmake() {
         { text: p.titulo, fontSize: 9 },
         { text: p.qtd, fontSize: 9, alignment: 'center' },
         { text: p.unidade || '-', fontSize: 9, alignment: 'center' },
-        { text: parseBoldPdf(p.descricao, {}), fontSize: 8 }
+        _descComCarac(p)
       ];
       if (!p.prazo) return [linhaItem];
       const linhaPrazo = [
@@ -1431,7 +1443,8 @@ async function gerarEtapasDProcessoPdfmake() {
       const unidadeRaw = linha?.querySelector('.unidade-medida')?.textContent?.trim() || '';
       const unidade = (unidadeRaw && unidadeRaw !== '—') ? unidadeRaw : '-';
       const desc   = document.getElementById(`resumo-${id}`)?.value?.trim() || '-';
-      return { titulo: sanitize(titulo), qtd, unidade, descricao: sanitize(desc) };
+      const carac  = window.caracteristicasTexto?.(id) || '';
+      return { titulo: sanitize(titulo), qtd, unidade, descricao: sanitize(desc), carac: sanitize(carac) };
     });
 
   const logoBase64 = await carregarLogoBase64('../js/logo.jpg');
@@ -1547,7 +1560,7 @@ async function gerarEtapasDProcessoPdfmake() {
       { text: p.titulo, fontSize: 9 },
       { text: p.qtd, fontSize: 9, alignment: 'center' },
       { text: p.unidade || '-', fontSize: 9, alignment: 'center' },
-      { text: parseBoldPdf(p.descricao, {}), fontSize: 8 }
+      _descComCarac(p)
     ])
   ];
 

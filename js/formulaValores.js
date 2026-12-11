@@ -662,6 +662,16 @@ const CARACTERISTICAS_PRODUTO = [
 ];
 window.CARACTERISTICAS_PRODUTO = CARACTERISTICAS_PRODUTO;
 
+// Texto para os PDFs (Ordem de serviço, Etapas, Relatório de entrega, Folha de projeto): "Ao ar livre: Sim · Formato: Reta"
+window.caracteristicasTexto = function (blocoId) {
+  const bloco = document.getElementById(blocoId);
+  if (!bloco) return "";
+  return CARACTERISTICAS_PRODUTO.map(c => {
+    const v = bloco.querySelector(`input[name="${c.campo}"]`)?.value || "";
+    return c.rotulo + ": " + (c.opcoes.find(o => o.v === v)?.t || "não informado");
+  }).join(" · ");
+};
+
 function _htmlCaracteristicas() {
   return `<form class="row g-2 caracteristicas-produto" onsubmit="return false">
     ${CARACTERISTICAS_PRODUTO.map(c => `
