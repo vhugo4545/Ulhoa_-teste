@@ -672,41 +672,60 @@ function _oferecerCaracEmMassa(origem, campo, v) {
   const op = c?.opcoes.find(o => o.v === v);
   if (!c || !op) return;
   const outros = [...document.querySelectorAll("#blocosProdutosContainer .main-container")].filter(b => b !== origem);
-  if (!outros.length) return;
+  if (!outros.length) return;                      // só há este produto: nada a perguntar
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
   const rot = val => c.opcoes.find(o => o.v === val)?.t || "";
+  // 1º pergunta: só neste produto ou também em outros? Escolhendo "outros", aparece a lista para definir quais
   const painel = document.createElement("div");
   painel.id = "carac-massa";
-  painel.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:2000;width:340px;max-width:calc(100vw - 40px);background:#fff;border:1px solid #d0d7de;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:13px;";
+  painel.style.cssText = "position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px;";
   painel.innerHTML = `
-    <div style="padding:12px 14px;border-bottom:1px solid #eee;display:flex;align-items:flex-start;gap:8px;">
-      <div style="flex:1;"><div style="font-weight:700;">Marcar em outros itens?</div>
-        <div style="color:#555;margin-top:2px;">${esc(c.rotulo)}: <b>${esc(op.t)}</b></div></div>
-      <button type="button" data-acao="fechar" title="Fechar" style="border:0;background:none;font-size:18px;line-height:1;color:#888;cursor:pointer;">×</button>
-    </div>
-    <div style="padding:8px 14px;max-height:260px;overflow:auto;">
-      <label style="display:flex;gap:8px;align-items:center;font-weight:600;padding:4px 0;border-bottom:1px dashed #eee;margin-bottom:4px;cursor:pointer;">
-        <input type="checkbox" data-acao="todos"> Todos os itens</label>
-      ${outros.map((b, i) => {
-        const atual = b.querySelector(`input[name="${campo}"]`)?.value || "";
-        return `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer;">
-          <input type="checkbox" data-i="${i}" ${atual === v ? "checked disabled" : (!atual ? "checked" : "")} style="margin-top:3px;">
-          <span>${esc(_nomeBlocoCarac(b))}<br><small style="color:${atual ? "#888" : "#d97706"};">${atual ? (atual === v ? "já marcado" : "hoje: " + esc(rot(atual))) : "sem preencher"}</small></span></label>`;
-      }).join("")}
-    </div>
-    <div style="padding:10px 14px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-end;">
-      <button type="button" class="btn btn-sm btn-light" data-acao="fechar">Agora não</button>
-      <button type="button" class="btn btn-sm btn-primary" data-acao="aplicar">Aplicar</button>
+    <div style="width:380px;max-width:100%;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:13px;">
+      <div style="padding:14px 16px;border-bottom:1px solid #eee;display:flex;align-items:flex-start;gap:8px;">
+        <div style="flex:1;"><div style="font-weight:700;font-size:14px;">Preencher em outros produtos?</div>
+          <div style="color:#555;margin-top:2px;">${esc(c.rotulo)}: <b>${esc(op.t)}</b></div></div>
+        <button type="button" data-acao="fechar" title="Fechar" style="border:0;background:none;font-size:20px;line-height:1;color:#888;cursor:pointer;">×</button>
+      </div>
+      <div data-etapa="pergunta" style="padding:14px 16px;display:flex;gap:8px;">
+        <button type="button" class="btn btn-light" style="flex:1;" data-acao="fechar">Só neste produto</button>
+        <button type="button" class="btn btn-primary" style="flex:1;" data-acao="outros">Em outros produtos</button>
+      </div>
+      <div data-etapa="lista" style="display:none;">
+        <div style="padding:8px 16px 2px;color:#555;">Marque os produtos que também recebem <b>${esc(op.t)}</b>:</div>
+        <div style="padding:4px 16px 8px;max-height:300px;overflow:auto;">
+          <label style="display:flex;gap:8px;align-items:center;font-weight:600;padding:4px 0;border-bottom:1px dashed #eee;margin-bottom:4px;cursor:pointer;">
+            <input type="checkbox" data-acao="todos"> Todos os produtos</label>
+          ${outros.map((b, i) => {
+            const atual = b.querySelector(`input[name="${campo}"]`)?.value || "";
+            return `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer;">
+              <input type="checkbox" data-i="${i}" ${atual === v ? "checked disabled" : ""} style="margin-top:3px;">
+              <span>${esc(_nomeBlocoCarac(b))}<br><small style="color:${atual ? "#888" : "#d97706"};">${atual ? (atual === v ? "já marcado" : "hoje: " + esc(rot(atual))) : "sem preencher"}</small></span></label>`;
+          }).join("")}
+        </div>
+        <div style="padding:10px 16px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="btn btn-sm btn-light" data-acao="fechar">Cancelar</button>
+          <button type="button" class="btn btn-sm btn-primary" data-acao="aplicar">Aplicar</button>
+        </div>
+      </div>
     </div>`;
   const caixas = () => [...painel.querySelectorAll("input[data-i]:not(:disabled)")];
   const sincTodos = () => { const t = painel.querySelector('[data-acao="todos"]'); const cs = caixas(); t.checked = cs.length > 0 && cs.every(x => x.checked); };
+  const tecla = e => { if (e.key === "Escape") fechar(); };
+  const fechar = () => { document.removeEventListener("keydown", tecla); painel.remove(); };
+  document.addEventListener("keydown", tecla);
   painel.addEventListener("change", e => {
     if (e.target.dataset.acao === "todos") caixas().forEach(x => { x.checked = e.target.checked; });
     else sincTodos();
   });
   painel.addEventListener("click", e => {
+    if (e.target === painel) return fechar();      // clicar fora = só neste produto
     const acao = e.target.closest("[data-acao]")?.dataset.acao;
-    if (acao === "fechar") painel.remove();
+    if (acao === "fechar") return fechar();
+    if (acao === "outros") {
+      painel.querySelector('[data-etapa="pergunta"]').style.display = "none";
+      painel.querySelector('[data-etapa="lista"]').style.display = "";
+      return;
+    }
     if (acao !== "aplicar") return;
     caixas().filter(x => x.checked).forEach(x => {
       const b = outros[+x.dataset.i];
@@ -716,7 +735,7 @@ function _oferecerCaracEmMassa(origem, campo, v) {
       hid.dispatchEvent(new Event("change", { bubbles: true }));
       _pintarCaracteristicas(b);
     });
-    painel.remove();
+    fechar();
   });
   sincTodos();
   document.body.appendChild(painel);
