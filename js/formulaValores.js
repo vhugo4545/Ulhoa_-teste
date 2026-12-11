@@ -74,6 +74,7 @@ function _htmlCardsRefPrazo() {
             <input type="checkbox" class="form-check-input mt-0 chk-ref-prazo" data-ref="${r.ref}" style="flex:none;">
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.curto}</span>
           </label>
+          ${r.ref === "contrato" ? "" : `<button type="button" title="Histórico de mudanças (PDV e Produção)" data-campo="${r.campo}" onclick="verHistoricoCaracteristica(this)" style="width:16px;height:16px;border-radius:50%;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font:italic 700 10px/14px Georgia,serif;padding:0;cursor:pointer;flex:none;text-transform:none;">i</button>`}
           <input type="date" name="${r.campo}" class="form-control form-control-sm" style="width:128px;flex:none;padding:1px 6px;font-size:11.5px;${r.ref === "contrato" ? "background:#f3f3f3;" : ""}"${r.ref === "contrato" ? ` readonly value="${contrato}"` : ""}>
         </div>`).join("");
 }
@@ -177,7 +178,15 @@ window.atualizarPrazosPDV = function () {
 };
 
 // Marca a referência do grupo ("" = nenhuma; o app de produção usa o contrato)
+// definirRefPrazo = escolha de quem usa a tela (grava na hora, PDV + Produção + histórico);
+// _definirRefPrazoBase = só a tela (ao abrir a proposta ou ao receber uma mudança)
 function definirRefPrazo(bloco, ref) {
+  const hid = bloco?.querySelector('input[name="referenciaPrazo"]');
+  const antes = hid?.value || "";
+  _definirRefPrazoBase(bloco, ref);
+  if (hid && antes !== (ref || "")) window._caracEnviarCampo?.(bloco, "referenciaPrazo", ref || "");
+}
+function _definirRefPrazoBase(bloco, ref) {
   const hid = bloco?.querySelector('input[name="referenciaPrazo"]');
   if (!hid) return;
   hid.value = ref || "";
@@ -189,7 +198,7 @@ function definirRefPrazo(bloco, ref) {
 window.aplicarRefPrazoSalva = function (bloco, parametros) {
   const p = parametros || {};
   const ref = p.referenciaPrazo || (p.usarAssinaturaProjetoRef === "sim" ? "projeto" : "") || refPrazoPorTexto(p.informacoesProduto);
-  definirRefPrazo(bloco, ref);
+  _definirRefPrazoBase(bloco, ref);
 };
 
 document.addEventListener("change", e => {
@@ -203,6 +212,17 @@ document.addEventListener("change", e => {
     return;
   }
   if (t.name === "previsaoEntrega" || t.closest(".ref-prazo-wrap")) atualizarPrazoBloco(bloco);
+  // data de referência digitada: grava na hora (espera terminar de digitar o ano)
+  if (t.type === "date" && t.closest(".ref-prazo-wrap") && !t.readOnly && t.name) {
+    clearTimeout(t._caracT);
+    t._caracT = setTimeout(() => {
+      const v = t.value || "";
+      if (v && !(+v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100)) return;
+      if (t._caracUltimo === v) return;
+      t._caracUltimo = v;
+      window._caracEnviarCampo?.(bloco, t.name, v);
+    }, 1200);
+  }
 });
 // "Marcar «...»" da sugestão
 document.addEventListener("click", e => {
@@ -798,6 +818,34 @@ async function _caracEnviar(lista) {
     _caracAviso((e.message || "Não consegui gravar agora.") + " A escolha fica na tela e vai junto quando salvar a proposta.", true);
   }
 }
+window._caracEnviarCampo = (bloco, campo, valor) => _caracEnviar([{ bloco, campo, valor }]);
+// nomes e formato de cada campo ligado (para o histórico)
+function _campoVivo(campo) {
+  const c = CARACTERISTICAS_PRODUTO.find(x => x.campo === campo);
+  if (c) return { rotulo: c.rotulo, txt: v => c.opcoes.find(o => o.v === v)?.t || v };
+  if (campo === "referenciaPrazo") return { rotulo: "De qual data o prazo conta", txt: v => REFS_PRAZO.find(r => r.ref === v)?.curto || v };
+  const r = REFS_PRAZO.find(x => x.campo === campo);
+  return { rotulo: r?.curto || campo, txt: v => _fmtPrazoPDV(v) || v };
+}
+// aplica na tela um valor que veio de fora (Produção ou outra aba)
+function _caracAplicarValor(b, campo, v) {
+  v = v || "";
+  if (campo === "referenciaPrazo") {
+    const hid = b.querySelector('input[name="referenciaPrazo"]');
+    if (hid && hid.value !== v) { _definirRefPrazoBase(b, v); return true; }
+    return false;
+  }
+  const hid = b.querySelector(`.carac-wrap[data-carac="${campo}"] input[type=hidden]`);
+  if (hid) {
+    if (hid.value === v) return false;
+    hid.value = v; hid.setAttribute("value", v); _pintarCaracteristicas(b); return true;
+  }
+  const inp = b.querySelector(`.ref-prazo-wrap input[type="date"][name="${campo}"]`);
+  if (inp && inp.value !== v && document.activeElement !== inp) {
+    inp.value = v; inp.setAttribute("value", v); inp._caracUltimo = v; atualizarPrazoBloco(b); return true;
+  }
+  return false;
+}
 // mudanças feitas na Produção (ou em outra aba do PDV) aparecem aqui sem recarregar
 async function _caracBuscar() {
   const id = _caracPropostaId();
@@ -816,12 +864,7 @@ async function _caracBuscar() {
       if (primeira && !(new Date(it.atualizadoEm).getTime() > _caracInicio)) return;
       const b = blocos[it.grupo];
       if (!b) return;
-      let mudou = false;
-      Object.entries(it.valores || {}).forEach(([campo, v]) => {
-        const hid = b.querySelector(`.carac-wrap[data-carac="${campo}"] input[type=hidden]`);
-        if (hid && hid.value !== (v || "")) { hid.value = v || ""; hid.setAttribute("value", v || ""); mudou = true; }
-      });
-      if (mudou) _pintarCaracteristicas(b);
+      Object.entries(it.valores || {}).forEach(([campo, v]) => _caracAplicarValor(b, campo, v));
     });
   } catch (_) {}
 }
@@ -833,9 +876,9 @@ function _caracIniciar() {
 }
 // "i": histórico da característica neste item (PDV e Produção)
 window.verHistoricoCaracteristica = async function (btn) {
-  const bloco = btn.closest(".main-container"), campo = btn.closest(".carac-wrap")?.dataset.carac;
-  const c = CARACTERISTICAS_PRODUTO.find(x => x.campo === campo);
-  if (!bloco || !c) return;
+  const bloco = btn.closest(".main-container"), campo = btn.dataset.campo || btn.closest(".carac-wrap")?.dataset.carac;
+  if (!bloco || !campo) return;
+  const c = _campoVivo(campo);
   const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
   document.getElementById("carac-hist")?.remove();
   const ov = document.createElement("div");
@@ -862,7 +905,7 @@ window.verHistoricoCaracteristica = async function (btn) {
     _caracGuardar(d.itens);
     const grupo = _caracDadosBloco(bloco).grupo;
     const h = ((_caracHist.get(grupo) || {}).historico || []).filter(x => x.campo === campo).reverse();
-    const rot = v => v ? esc(c.opcoes.find(o => o.v === v)?.t || v) : '<i style="color:#999;">vazio</i>';
+    const rot = v => v ? esc(c.txt(v)) : '<i style="color:#999;">vazio</i>';
     lista.innerHTML = h.length ? h.map(x => {
       const dt = new Date(x.em);
       return `<div style="padding:8px 0;border-bottom:1px solid #f1f1f1;">
@@ -1200,7 +1243,7 @@ function criarBlocoDeProposta(nomeGrupo = "", ambiente = "") {
     <!-- Datas de referência por item: um marcador por condição (só um fica marcado; marca sozinho pela condição).
          Salvo em parametros.referenciaPrazo = contrato | projeto | instalacao | vidros | fornecedor | personalizado -->
     <div class="col-12 ref-prazo-wrap">
-      <label class="form-label fw-semibold mb-1" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555;">Datas de Referência <span style="text-transform:none;letter-spacing:0;font-weight:400;color:#64748b;">· marque de qual data o prazo conta</span></label>
+      <label class="form-label fw-semibold mb-1" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555;">Datas de Referência <span style="text-transform:none;letter-spacing:0;font-weight:400;color:#64748b;">· marque de qual data o prazo conta</span> <button type="button" title="Histórico de mudanças (PDV e Produção)" data-campo="referenciaPrazo" onclick="verHistoricoCaracteristica(this)" style="width:16px;height:16px;border-radius:50%;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font:italic 700 10px/14px Georgia,serif;padding:0;cursor:pointer;flex:none;display:inline-block;vertical-align:middle;margin-left:4px;text-transform:none;">i</button></label>
       <input type="hidden" name="referenciaPrazo" value="">
       <input type="hidden" name="usarAssinaturaProjetoRef" value="nao">
       <div class="d-flex flex-column" style="gap:4px;">
