@@ -752,6 +752,7 @@ function _oferecerCaracEmMassa(origem, campo, v) {
 const _CARAC_API = "https://app-producao-b843a894d7ea.herokuapp.com/api/caracteristicas/";
 const _caracHist = new Map();          // posição do item -> { valores, historico }
 let _caracDesde = 0, _caracTimer = null;
+const _caracInicio = Date.now();      // mudança feita depois que a página abriu pode não ter vindo na proposta carregada
 function _caracPropostaId() {
   const id = new URLSearchParams(location.search).get("id") || "";
   return /editar\.html$/i.test(location.pathname) && /^[a-f0-9]{24}$/i.test(id) ? id : "";
@@ -812,7 +813,7 @@ async function _caracBuscar() {
     const blocos = _caracBlocosSalvos();
     (d.itens || []).forEach(it => {
       _caracGuardar([it]);
-      if (primeira) return;
+      if (primeira && !(new Date(it.atualizadoEm).getTime() > _caracInicio)) return;
       const b = blocos[it.grupo];
       if (!b) return;
       let mudou = false;
