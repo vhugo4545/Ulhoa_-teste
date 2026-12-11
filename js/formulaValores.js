@@ -69,13 +69,14 @@ const REFS_PRAZO = [
 function _htmlCardsRefPrazo() {
   const contrato = document.getElementById("dataPedidoAssinado")?.value || "";
   return REFS_PRAZO.map(r => `
-        <div class="ref-prazo-card d-flex align-items-center gap-2" data-ref="${r.ref}" title="${r.desc}" style="border:1px solid #e2e8f0;border-radius:6px;padding:3px 6px;background:#fff;">
-          <label class="d-flex align-items-center gap-2 mb-0 flex-grow-1" style="font-size:11.5px;color:#1e3a5f;cursor:pointer;min-width:0;">
+        <div class="ref-prazo-card d-flex align-items-center flex-wrap" data-ref="${r.ref}" title="${r.desc}" style="border:1px solid #e2e8f0;border-radius:6px;padding:3px 6px;background:#fff;gap:3px 8px;">
+          <label class="d-flex align-items-center gap-2 mb-0" style="font-size:11.5px;color:#1e3a5f;cursor:pointer;flex:1 0 auto;">
             <input type="checkbox" class="form-check-input mt-0 chk-ref-prazo" data-ref="${r.ref}" style="flex:none;">
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.curto}</span>
+            <span style="white-space:nowrap;">${r.curto}</span>
           </label>
+          <span class="d-flex align-items-center gap-2" style="margin-left:auto;">
           ${r.ref === "contrato" ? "" : `<button type="button" title="Histórico de mudanças (PDV e Produção)" data-campo="${r.campo}" onclick="verHistoricoCaracteristica(this)" style="width:16px;height:16px;border-radius:50%;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font:italic 700 10px/14px Georgia,serif;padding:0;cursor:pointer;flex:none;text-transform:none;">i</button>`}
-          <input type="date" name="${r.campo}" class="form-control form-control-sm" style="width:128px;flex:none;padding:1px 6px;font-size:11.5px;${r.ref === "contrato" ? "background:#f3f3f3;" : ""}"${r.ref === "contrato" ? ` readonly value="${contrato}"` : ""}>
+          <input type="date" name="${r.campo}" class="form-control form-control-sm" style="width:128px;flex:none;padding:1px 6px;font-size:11.5px;${r.ref === "contrato" ? "background:#f3f3f3;" : ""}"${r.ref === "contrato" ? ` readonly value="${contrato}"` : ""}></span>
         </div>`).join("");
 }
 
