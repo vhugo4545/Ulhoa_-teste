@@ -3093,6 +3093,7 @@ function abrirPopupComissao(){
       <thead>
         <tr>
           <th style="width:44px;">Ignorar</th>
+          <th style="width:44px;" title="Não vai para a Omie; o valor é dividido entre os outros itens, proporcional à participação de cada um">Diluir</th>
           <th>Ambiente</th>
           <th>Produto</th>
           <th>Código</th>
@@ -3122,6 +3123,10 @@ function abrirPopupComissao(){
           <div>Total (Serviço): <b id="vv-cat-servico">R$ 0,00</b></div>
           <div>Produtos faturados diretos: <b id="vv-cat-vidro">R$ 0,00</b></div>
         </div>
+
+        <small class="vv-help" style="display:block; margin-top:6px;">
+          <b>Diluir:</b> o item não vai para a Omie e o valor dele é dividido entre os itens aprovados, proporcional à participação de cada um — o total enviado à Omie não cai. (Ignorar = faturado direto, sai do total.)
+        </small>
 
         <small class="vv-help" style="display:block; margin-top:6px;">
           <b>Regra especial:</b> se "Mão de Obra de Instalação (por Hora)" for <i>ignorado</i>, seu valor é dividido em partes iguais entre os itens não ignorados.
@@ -3171,6 +3176,7 @@ itens.forEach(item => {
   const kind = classifyKind(item.descricao || '');
   tr.innerHTML = `
     <td><input type="checkbox" class="vv-ignorar" data-key="${item.key}"></td>
+    <td><input type="checkbox" class="vv-diluir" data-key="${item.key}" title="Não vai para a Omie; o valor é dividido entre os outros itens"></td>
     <td>${item.ambiente || '-'}</td>
     <td>${item.descricao ? item.descricao : '<small>Sem descrição</small>'}${ehMOHora ? ' <small style="color:#1e293b;font-weight:600;">(MO Hora)</small>' : ''}</td>
     <td><span class="vv-mono">${item.codigo || '-'}</span></td>
@@ -3188,6 +3194,7 @@ itens.forEach(item => {
 });
     // --------- refs ---------
     const chkAll       = [...tbody.querySelectorAll('.vv-ignorar')];
+    const chkDilAll    = [...tbody.querySelectorAll('.vv-diluir')];
     const $totAprov    = footer.querySelector('#vv-total-aprovado');
     const $totServ     = footer.querySelector('#vv-total-servicos');
     const $totDesc     = footer.querySelector('#vv-total-desconto');
@@ -3297,8 +3304,8 @@ const getModoComissao = () => (controls.querySelector('input[name="comModo"]:che
     function aplicarFiltro(tipo = 'todos'){
       const termo = (filtroInput.value || '').toLowerCase().trim();
       [...tbody.querySelectorAll('tr')].forEach(tr=>{
-        const desc = (tr.children[2]?.innerText || '').toLowerCase();
-        const amb  = (tr.children[1]?.innerText || '').toLowerCase();
+        const desc = (tr.children[3]?.innerText || '').toLowerCase();
+        const amb  = (tr.children[2]?.innerText || '').toLowerCase();
         const kind = tr.dataset.kind;
         const isLabor = tr.dataset.islabor === '1';
 
@@ -3404,7 +3411,9 @@ function recalc(){
   }
   descontoTotal = Math.max(0, Math.min(descontoTotal, totalTodos));
 
-  const aprovadosRows = rows.filter(tr => !isIgnoredKey(tr.dataset.key));
+  // Diluir: o item não vai para a Omie e o valor dele continua no total, dividido entre os itens aprovados
+  const isDilutedKey = (key) => !!chkDilAll.find(c => c.dataset.key===key)?.checked;
+  const aprovadosRows = rows.filter(tr => !isIgnoredKey(tr.dataset.key) && !isDilutedKey(tr.dataset.key));
   const nAprov = aprovadosRows.length;
 
   // Faturamento direto (não vai para a Omie): o que o cliente paga direto aos fornecedores.
@@ -3423,7 +3432,7 @@ function recalc(){
 
   // Só aplica 20% automático se há itens de serviço reais aprovados
   const temServicosReais = rows.some(tr =>
-    !isIgnoredKey(tr.dataset.key) && (tr.dataset.kind === 'servico' || tr.dataset.islabor === '1')
+    !isIgnoredKey(tr.dataset.key) && !isDilutedKey(tr.dataset.key) && (tr.dataset.kind === 'servico' || tr.dataset.islabor === '1')
   );
   const valorServicosAutomatic = temServicosReais ? baseParaServico * 0.20 : 0;
 
@@ -3491,10 +3500,19 @@ if ($srvValor && valorServicosAutomatic > 0 && !srvValorEditadoManualmente) {
     totalBaseMO += base;
   });
 
-  const descontoAplicavel = Math.min(descontoTotal, totalBaseMO);
-  const cotaDescontoIgual = nAprov > 0 ? (descontoAplicavel / nAprov) : 0;
+  const diluidosValor = rows
+    .filter(tr => isDilutedKey(tr.dataset.key))
+    .reduce((acc, tr) => acc + (Number(tr.dataset.valor||0) || 0), 0);
+  const descontoAplicavel = Math.min(descontoTotal, totalBaseMO + diluidosValor);
+  // O desconto é dividido igualmente entre os itens aprovados E os diluídos (como se todos estivessem na venda),
+  // assim cada aprovado mantém o valor normal dele e só recebe a fatia proporcional do valor diluído.
+  const nDil = rows.filter(tr => isDilutedKey(tr.dataset.key)).length;
+  const cotaDescontoIgual = (nAprov + nDil) > 0 ? (descontoAplicavel / (nAprov + nDil)) : 0;
+  const diluidosLiquido = rows
+    .filter(tr => isDilutedKey(tr.dataset.key))
+    .reduce((acc, tr) => acc + Math.max(0, (Number(tr.dataset.valor||0) || 0) - cotaDescontoIgual), 0);
   const baseLiquidaMap = new Map();
-  let totalLiquidoGeral = 0;
+  let totalLiquidoGeral = diluidosLiquido;
   aprovadosRows.forEach(tr => {
     const key = tr.dataset.key;
     const base = baseMOMap.get(key) || (Number(tr.dataset.valor || 0) || 0);
@@ -3526,8 +3544,13 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
     return kind !== 'servico' && !isLabor;
   });
 
+  // Peso de cada produto no rateio = valor líquido dele + a fatia do valor DILUÍDO proporcional à
+  // participação (base) dele entre os aprovados. Sem itens diluídos, o peso é só o valor líquido (como antes).
+  const pesoRateio = (key) => (baseLiquidaMap.get(key) || 0) +
+    (totalBaseMO > 0 ? diluidosLiquido * ((baseMOMap.get(key) || 0) / totalBaseMO) : 0);
+
   const baseProdutosParaRateio = rowsProdutosOmie.reduce((acc, tr) => {
-    return acc + (baseLiquidaMap.get(tr.dataset.key) || 0);
+    return acc + pesoRateio(tr.dataset.key);
   }, 0);
 
   const alocacaoProdutoC = new Map();
@@ -3537,8 +3560,7 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
 
     rowsProdutosOmie.forEach(tr => {
       const key         = tr.dataset.key;
-      const baseLiquida = baseLiquidaMap.get(key) || 0;
-      const brutoC      = (baseLiquida / baseProdutosParaRateio) * catProdutoC;
+      const brutoC      = (pesoRateio(key) / baseProdutosParaRateio) * catProdutoC;
       const pisoC       = Math.floor(brutoC);
 
       alocacaoProdutoC.set(key, pisoC);
@@ -3569,15 +3591,19 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
   });
 
   rows
-    .filter(tr => isIgnoredKey(tr.dataset.key))
+    .filter(tr => isIgnoredKey(tr.dataset.key) || isDilutedKey(tr.dataset.key))
     .forEach(tr => {
       tr.querySelector('[data-col="part"]').textContent     = '0%';
       tr.querySelector('[data-col="ajustado"]').textContent = vv_fmtBRL(Number(tr.dataset.valor||0));
       tr.querySelector('[data-col="final"]').textContent    = vv_fmtBRL(0);
     });
+  rows.forEach(tr => { tr.style.background = isDilutedKey(tr.dataset.key) ? '#eef6ff' : ''; });
+
+  // Comissão: item diluído continua vendido, então entra na base (ignorado/faturado direto não entra)
+  const totalBaseComissao = totalBaseMO + diluidosValor;
 
   const comDisplay = getModoComissao()==='percent'
-    ? fromCents( toCents( (Number($comPercent.value||0)/100) * totalBaseMO ) )
+    ? fromCents( toCents( (Number($comPercent.value||0)/100) * totalBaseComissao ) )
     : fromCents( toCents( vv_parseBRL($comValor.value||'0') ) );
 
   $totAprov.textContent   = vv_fmtBRL(totalBaseMO);
@@ -3622,7 +3648,7 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
     }
   }
 
-  _lastTotalBaseMO = totalBaseMO;
+  _lastTotalBaseMO = totalBaseComissao;
 
   if (typeof atualizarValoresParcelas === "function") atualizarValoresParcelas();
 }
@@ -3661,13 +3687,42 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
 
     footer.querySelector('#vv-marcar-todos').addEventListener('click', ()=>{
       [...tbody.querySelectorAll('.vv-ignorar')].forEach(c => c.checked = true);
+      chkDilAll.forEach(c => c.checked = false);
       recalc();
     });
     footer.querySelector('#vv-desmarcar-todos').addEventListener('click', ()=>{
       [...tbody.querySelectorAll('.vv-ignorar')].forEach(c => c.checked = false);
+      chkDilAll.forEach(c => c.checked = false);
       recalc();
     });
-    [...tbody.querySelectorAll('.vv-ignorar')].forEach(c => c.addEventListener('change', recalc));
+
+    // Ignorar e Diluir são excludentes na mesma linha. Diluir precisa de ao menos um produto aprovado
+    // (não ignorado, não diluído e que vá para a Omie) para receber o valor.
+    const _temProdutoParaReceber = () => [...tbody.querySelectorAll('tr')].some(tr => {
+      const k = tr.dataset.key;
+      const ign = chkAll.find(c => c.dataset.key===k)?.checked;
+      const dil = chkDilAll.find(c => c.dataset.key===k)?.checked;
+      return !ign && !dil && tr.dataset.kind !== 'servico' && tr.dataset.islabor !== '1';
+    });
+    chkAll.forEach(c => c.addEventListener('change', () => {
+      if (c.checked) { const d = chkDilAll.find(x => x.dataset.key === c.dataset.key); if (d) d.checked = false; }
+      // ignorar o último item que recebia valor diluído deixaria o valor sem destino
+      if (chkDilAll.some(x => x.checked) && !_temProdutoParaReceber()) {
+        c.checked = false;
+        vvToast('Há itens diluídos e este é o último produto que receberia o valor. Desmarque o "Diluir" dos outros primeiro.', 'erro', 6000);
+      }
+      recalc();
+    }));
+    chkDilAll.forEach(c => c.addEventListener('change', () => {
+      if (c.checked) {
+        const i = chkAll.find(x => x.dataset.key === c.dataset.key); if (i) i.checked = false;
+        if (!_temProdutoParaReceber()) {
+          c.checked = false;
+          vvToast('Não há outro produto para receber o valor diluído. Deixe ao menos um produto sem "Ignorar" e sem "Diluir".', 'erro', 6000);
+        }
+      }
+      recalc();
+    }));
 
     // ── Checkbox "Somente Serviços" ───────────────────────────────────────────
     const chkSoServicos = header.querySelector('#vv-chk-so-servicos');
@@ -3680,6 +3735,8 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
           const ehServico = tr.dataset.kind === 'servico';
           const chk = tr.querySelector('.vv-ignorar');
           if (chk) chk.checked = ativo ? !ehServico : false;
+          const chkDil = tr.querySelector('.vv-diluir');
+          if (chkDil) chkDil.checked = false;
           tr.style.opacity = (ativo && !ehServico) ? '0.4' : '';
         });
 
@@ -3991,8 +4048,15 @@ footer.querySelector('#vv-confirmar').addEventListener('click', async ()=>{
       .map(c => c.dataset.key)
   );
 
+  const diluidosKeys = new Set(
+    [...tbody.querySelectorAll('.vv-diluir')]
+      .filter(c => c.checked)
+      .map(c => c.dataset.key)
+  );
+
   const aprovados = [];
   const ignorados = [];
+  const diluidos  = [];   // não vão para a Omie; o valor foi dividido entre os aprovados
 
   [...tbody.querySelectorAll('tr')].forEach(tr => {
     const key  = tr.dataset.key;
@@ -4003,6 +4067,8 @@ footer.querySelector('#vv-confirmar').addEventListener('click', async ()=>{
 
     if (isIgn){
       ignorados.push(item);
+    } else if (diluidosKeys.has(key)){
+      diluidos.push(item);
     } else {
       const finText = tr.querySelector('[data-col="final"]')?.textContent || '0';
       const finalValor = vv_parseBRL(finText);
@@ -4180,6 +4246,7 @@ footer.querySelector('#vv-confirmar').addEventListener('click', async ()=>{
   resolve({
     aprovadosParaOmie: aprovados,
     ignorados,
+    diluidos,
     totais: totaisPayload
   });
 });
