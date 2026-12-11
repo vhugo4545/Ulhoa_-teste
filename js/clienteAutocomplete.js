@@ -323,7 +323,7 @@ function abrirPopupExcluirClienteRelacionado() {
       .vv-item strong{ font-size:13px; }
       .vv-btn{ border:1px solid #cbd5e1; background:#fff; padding:8px 12px; border-radius:10px; cursor:pointer; }
       .vv-btn.danger{ border-color:#ef4444; color:#ef4444; }
-      .vv-btn.primary{ border-color:#2563eb; background:#2563eb; color:#fff; }
+      .vv-btn.primary{ border-color:#1e293b; background:#1e293b; color:#fff; }
     `;
     document.head.appendChild(st);
   }

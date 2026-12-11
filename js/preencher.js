@@ -320,7 +320,7 @@ async function carregarPropostaEditavel(proposta) {
               Cancelar
             </button>
             <button id="btn-confirmar-vend" type="button" style="
-              padding:9px 12px; border-radius:10px; border:0; background:#2563eb; color:#fff; cursor:pointer; font-weight:600;">
+              padding:9px 12px; border-radius:10px; border:0; background:#1e293b; color:#fff; cursor:pointer; font-weight:600;">
               Confirmar
             </button>
           </div>

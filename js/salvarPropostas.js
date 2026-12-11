@@ -1485,7 +1485,7 @@ function _avisoDuplicada(numeroOrcamento, card) {
             ${card.comoAchouFunil ? `<div style="font-size:12px;color:#64748b">Funil do vendedor achado pelo ${esc(card.comoAchouFunil)}.</div>` : ""}
             ${card.avisoDestino ? `<div style="font-size:12px;color:#92400e">${esc(card.avisoDestino)}</div>` : ""}
             ${card.camposRecusados?.length ? `<div style="font-size:12px;color:#92400e">Campos que a Kommo não aceitou: ${esc(card.camposRecusados.join(", "))}</div>` : ""}
-            <a href="${esc(card.link)}" target="_blank" rel="noopener" style="font-size:13px;color:#1d4ed8;font-weight:600">Abrir o card na Kommo ↗</a>`
+            <a href="${esc(card.link)}" target="_blank" rel="noopener" style="font-size:13px;color:#0f172a;font-weight:600">Abrir o card na Kommo ↗</a>`
           : `<div style="font-size:13px;color:#92400e">${esc(card?.erro || "Não foi possível criar o card na Kommo.")}<br>A proposta nova foi salva no PDV; crie o card manualmente ou tente de novo.</div>`}
         </div>
         <div style="padding:14px 22px;border-top:1px solid #f1f5f9;display:flex;justify-content:flex-end">

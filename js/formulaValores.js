@@ -170,7 +170,7 @@ function atualizarPrazoBloco(bloco) {
       Marque «${r.curto}» e preencha a data dela.
       <a href="#" class="ref-prazo-usar" data-ref="${refCond}" style="font-weight:700;">Marcar «${r.curto}»</a></div>`;
   }
-  out.innerHTML = `<b style="color:#1d4ed8;">Entrega:</b> ` + txt + detalhe + sugestao;
+  out.innerHTML = `<b style="color:#0f172a;">Entrega:</b> ` + txt + detalhe + sugestao;
 }
 window.atualizarPrazosPDV = function () {
   document.querySelectorAll(".main-container").forEach(atualizarPrazoBloco);

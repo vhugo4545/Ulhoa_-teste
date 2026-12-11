@@ -110,7 +110,7 @@ function mostrarPopupCustomizado(titulo, mensagem, tipo = "info") {
   if (popupExistente) popupExistente.remove();
 
   const corTitulo   = tipo === "success" ? "#16a34a" : tipo === "error" ? "#b91c1c" : "#1e40af";
-  const corBotao    = tipo === "success" ? "#16a34a" : tipo === "error" ? "#b91c1c" : "#2563eb";
+  const corBotao    = tipo === "success" ? "#16a34a" : tipo === "error" ? "#b91c1c" : "#1e293b";
   const icone       = tipo === "success"
     ? `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><circle cx="11" cy="11" r="11" fill="${corTitulo}" opacity="0.15"/><path d="M6.5 11.5L9.5 14.5L15.5 8.5" stroke="${corTitulo}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : tipo === "error"
@@ -513,7 +513,7 @@ window.criarProjetoServicoTeste = async function criarProjetoServicoTeste() {
     font-weight:600;
   }
   .vv-btn:hover{ background:#f8fafc; }
-  .vv-btn.primary{ background:#2563eb; border-color:#2563eb; color:#fff; }
+  .vv-btn.primary{ background:#1e293b; border-color:#1e293b; color:#fff; }
   .vv-btn.primary:disabled{ opacity:.6; cursor:not-allowed; }
   .vv-transfer-grid{
     display:grid;
@@ -553,7 +553,7 @@ window.criarProjetoServicoTeste = async function criarProjetoServicoTeste() {
     transition:border-color .15s ease, background .15s ease;
   }
   .vv-transfer-list.is-over{
-    border-color:#2563eb;
+    border-color:#1e293b;
     background:#eff6ff;
   }
   .vv-transfer-empty{
@@ -2186,7 +2186,7 @@ async function tentarEnviarComissoes(payload) {
     }
     var t = document.createElement('div');
     t.style.cssText = 'padding:12px 18px;border-radius:8px;color:#fff;font-size:13px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.2);background:' +
-      (tipo === 'erro' ? '#dc2626' : tipo === 'ok' ? '#16a34a' : '#2563eb') + ';';
+      (tipo === 'erro' ? '#dc2626' : tipo === 'ok' ? '#16a34a' : '#1e293b') + ';';
     t.textContent = msg;
     cont.appendChild(t);
     setTimeout(function() { if (t.parentNode) t.remove(); }, tempo || 4500);
@@ -3172,7 +3172,7 @@ itens.forEach(item => {
   tr.innerHTML = `
     <td><input type="checkbox" class="vv-ignorar" data-key="${item.key}"></td>
     <td>${item.ambiente || '-'}</td>
-    <td>${item.descricao ? item.descricao : '<small>Sem descrição</small>'}${ehMOHora ? ' <small style="color:#2563eb;font-weight:600;">(MO Hora)</small>' : ''}</td>
+    <td>${item.descricao ? item.descricao : '<small>Sem descrição</small>'}${ehMOHora ? ' <small style="color:#1e293b;font-weight:600;">(MO Hora)</small>' : ''}</td>
     <td><span class="vv-mono">${item.codigo || '-'}</span></td>
     <td class="vv-right vv-mono" data-col="part">0%</td>
     <td class="vv-right vv-mono" data-col="original">${vv_fmtBRL(Number(item.valorTotalGrupo)||0)}</td>
@@ -3609,7 +3609,7 @@ const servTotal = valorServicosAutomatic > 0 && !srvValorEditadoManualmente
           $badgeDSug.textContent = diff > 0
             ? `→ desc +${vv_fmtBRL(diff)}`
             : `→ desc −${vv_fmtBRL(-diff)}`;
-          $badgeDSug.style.background = diff > 0 ? '#dc2626' : '#2563eb';
+          $badgeDSug.style.background = diff > 0 ? '#dc2626' : '#1e293b';
           $badgeDSug.hidden = false;
         } else {
           $badgeDSug.hidden = true;
@@ -5901,7 +5901,7 @@ function abrirPopupEscolhaTipoEnvioOmie() {
       transition:border-color .15s, background .15s;
     `;
     btnProdServ.onmouseenter = () => {
-      btnProdServ.style.borderColor = '#2563eb';
+      btnProdServ.style.borderColor = '#1e293b';
       btnProdServ.style.background = '#eff6ff';
     };
     btnProdServ.onmouseleave = () => {
@@ -6452,7 +6452,7 @@ async function _atualizarNaOmieInterno() {
     _ufLoadingOv.id = "_uf_loading_ov";
     _ufLoadingOv.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;font-family:'Poppins',sans-serif;";
     _ufLoadingOv.innerHTML = `<div style="background:#fff;border-radius:12px;padding:24px 32px;box-shadow:0 8px 32px rgba(0,0,0,.2);font-size:14px;color:#374151;display:flex;align-items:center;gap:12px;">
-      <span style="display:inline-block;width:20px;height:20px;border:3px solid #e2e8f0;border-top-color:#2563eb;border-radius:50%;animation:_uf_spin .7s linear infinite;"></span>
+      <span style="display:inline-block;width:20px;height:20px;border:3px solid #e2e8f0;border-top-color:#1e293b;border-radius:50%;animation:_uf_spin .7s linear infinite;"></span>
       Verificando dados do cliente na Omie…
     </div>
     <style>@keyframes _uf_spin{to{transform:rotate(360deg)}}</style>`;
@@ -6518,7 +6518,7 @@ async function _atualizarNaOmieInterno() {
               <div id="_uf_omie_err" style="font-size:12px;color:#ef4444;min-height:18px;margin-bottom:14px;"></div>
               <div style="display:flex;gap:10px;justify-content:flex-end;">
                 <button id="_uf_omie_cancel" style="padding:9px 20px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;cursor:pointer;font-size:13px;font-weight:600;">Cancelar</button>
-                <button id="_uf_omie_ok" style="padding:9px 22px;border:none;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:13px;font-weight:700;">Salvar e continuar</button>
+                <button id="_uf_omie_ok" style="padding:9px 22px;border:none;border-radius:8px;background:#1e293b;color:#fff;cursor:pointer;font-size:13px;font-weight:700;">Salvar e continuar</button>
               </div>
             </div>`;
             document.body.appendChild(_ov);
@@ -6801,7 +6801,7 @@ async function _atualizarNaOmieInterno() {
     }
 
     // ── SVGs ──────────────────────────────────────────────────────────────────
-    var _SPIN = '<div style="width:18px;height:18px;border:2.5px solid #e2e8f0;border-top-color:#2563eb;border-radius:50%;animation:_vv_spin .7s linear infinite;flex-shrink:0;"></div>';
+    var _SPIN = '<div style="width:18px;height:18px;border:2.5px solid #e2e8f0;border-top-color:#1e293b;border-radius:50%;animation:_vv_spin .7s linear infinite;flex-shrink:0;"></div>';
     var _OK   = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="#16a34a"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 0 1 0 1.414l-8 8a1 1 0 0 1-1.414 0l-4-4a1 1 0 1 1 1.414-1.414L8 12.586l7.293-7.293a1 1 0 0 1 1.414 0z"/></svg>';
     var _ERR  = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="#dc2626"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 0 1 1.414 0L10 8.586l4.293-4.293a1 1 0 1 1 1.414 1.414L11.414 10l4.293 4.293a1 1 0 0 1-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 0 1-1.414-1.414L8.586 10 4.293 5.707a1 1 0 0 1 0-1.414z"/></svg>';
     var _NA   = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="#9ca3af"><path fill-rule="evenodd" d="M3 10a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1z"/></svg>';

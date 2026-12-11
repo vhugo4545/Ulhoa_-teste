@@ -38,7 +38,7 @@
           z-index: 99998;
           transition: background .2s;
         }
-        #ng-bell:hover { background: #1d4ed8; }
+        #ng-bell:hover { background: #0f172a; }
         #ng-bell .material-icons-outlined { font-size: 26px; }
         #ng-badge {
           position: absolute;
@@ -148,7 +148,7 @@
         .ng-btn--negar   { background: #ef4444; color: #fff; }
         .ng-btn--negar:hover { background: #dc2626; }
         .ng-btn--ver     { background: #1e40af; color: #fff; }
-        .ng-btn--ver:hover { background: #1d4ed8; }
+        .ng-btn--ver:hover { background: #0f172a; }
         #ng-vazio {
           text-align: center;
           color: #9ca3af;

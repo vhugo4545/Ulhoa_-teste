@@ -841,3 +841,18 @@ input.form-control[placeholder="Ambiente"] {
     gap: 8px;
   }
 }
+
+/* Cor principal do sistema: o cinza do cabeçalho das tabelas (#1e293b) no lugar do azul do Bootstrap */
+:root { --bs-primary:#1e293b; --bs-primary-rgb:30,41,59; --bs-link-color:#1e293b; --bs-link-color-rgb:30,41,59; --bs-link-hover-color:#0f172a; --bs-link-hover-color-rgb:15,23,42; --bs-primary-text-emphasis:#1e293b; --bs-primary-bg-subtle:#f1f5f9; --bs-primary-border-subtle:#cbd5e1; }
+.btn-primary { --bs-btn-bg:#1e293b; --bs-btn-border-color:#1e293b; --bs-btn-hover-bg:#0f172a; --bs-btn-hover-border-color:#0f172a; --bs-btn-active-bg:#1e293b; --bs-btn-active-border-color:#1e293b; --bs-btn-disabled-bg:#1e293b; --bs-btn-disabled-border-color:#1e293b; --bs-btn-focus-shadow-rgb:30,41,59; }
+.btn-outline-primary { --bs-btn-color:#1e293b; --bs-btn-border-color:#1e293b; --bs-btn-hover-bg:#1e293b; --bs-btn-hover-border-color:#1e293b; --bs-btn-active-bg:#0f172a; --bs-btn-active-border-color:#0f172a; --bs-btn-disabled-color:#1e293b; --bs-btn-disabled-border-color:#1e293b; --bs-btn-focus-shadow-rgb:30,41,59; }
+.nav-pills { --bs-nav-pills-link-active-bg:#1e293b; }
+.pagination { --bs-pagination-active-bg:#1e293b; --bs-pagination-active-border-color:#1e293b; }
+.dropdown-menu { --bs-dropdown-link-active-bg:#1e293b; }
+.list-group { --bs-list-group-active-bg:#1e293b; --bs-list-group-active-border-color:#1e293b; }
+.progress, .progress-stacked { --bs-progress-bar-bg:#1e293b; }
+.form-check-input:checked { background-color:#1e293b; border-color:#1e293b; }
+.form-control:focus, .form-select:focus, .form-check-input:focus { border-color:#94a3b8; box-shadow:0 0 0 .25rem rgba(30,41,59,.15); }
+.text-primary { color:#1e293b !important; }
+.bg-primary { background-color:#1e293b !important; }
+.border-primary { border-color:#1e293b !important; }

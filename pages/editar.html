@@ -10,7 +10,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet" />
-  <link rel="stylesheet" href="../css/listagem.css?v=tab2" />
+  <link rel="stylesheet" href="../css/listagem.css?v=cinza1" />
   <script src="../js/authFetch.js?v=av1"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 
@@ -328,7 +328,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           style="
             width:100%;
             border:none;
-            background:#2563eb;
+            background:#1e293b;
             color:#fff;
             padding:14px 16px;
             border-radius:12px;
@@ -420,7 +420,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 <style>
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; background:#f6f7fb; margin:0; padding:24px; }
   .btn { padding:10px 16px; border:none; border-radius:10px; cursor:pointer; font-weight:600; }
-  .btn-primary { background:#2563eb; color:#fff; }
+  .btn-primary { background:#1e293b; color:#fff; }
   .btn-secondary { background:#e5e7eb; }
   pre { background:#0b1020; color:#d1e7ff; padding:12px; border-radius:12px; overflow:auto; }
 
@@ -432,7 +432,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   .os-label{font:600 13px system-ui;color:#111;margin-bottom:6px;display:block}
   .os-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
   .os-btn{padding:10px 14px;border-radius:10px;border:none;cursor:pointer;font:600 14px system-ui}
-  .os-btn-primary{background:#2563eb;color:#fff}
+  .os-btn-primary{background:#1e293b;color:#fff}
   .os-btn-secondary{background:#e5e7eb}
   .os-card{border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin-top:12px}
   .os-title{font:600 16px system-ui;margin:0 0 8px}
@@ -741,7 +741,7 @@ function abrirPopupPreencherParams() {
   const condicoesHTML = (window.opcoesCondicaoPrazo ? window.opcoesCondicaoPrazo() : []).map(o => [o.label || o.value, o.value]).map(([lbl, txt]) =>
     `<button type="button" data-condicao="${_escC(txt)}" style="border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:5px 8px;cursor:pointer;font-size:11px;text-align:left;line-height:1.3;">${_escC(lbl)}</button>`
   ).join("") +
-  `<button type="button" data-condicao="personalizado" style="border:1px solid #3b82f6;background:#eff6ff;color:#1d4ed8;border-radius:6px;padding:5px 8px;cursor:pointer;font-size:11px;text-align:left;line-height:1.3;">✏️ Personalizado</button>`;
+  `<button type="button" data-condicao="personalizado" style="border:1px solid #3b82f6;background:#eff6ff;color:#0f172a;border-radius:6px;padding:5px 8px;cursor:pointer;font-size:11px;text-align:left;line-height:1.3;">✏️ Personalizado</button>`;
 
   overlay.innerHTML = `
     <div style="background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.25);padding:24px;width:100%;max-width:580px;max-height:90vh;overflow-y:auto;">
@@ -750,7 +750,7 @@ function abrirPopupPreencherParams() {
         <button onclick="document.getElementById('popup-params-overlay').remove()" style="border:none;background:#e5e7eb;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600;">✕</button>
       </div>
       <div style="display:flex;gap:0;border-bottom:2px solid #e5e7eb;margin-bottom:16px;">
-        <button data-popup-tab="params" style="border:none;background:none;padding:8px 18px;font-size:13px;font-weight:600;color:#2563eb;border-bottom:2px solid #2563eb;margin-bottom:-2px;cursor:pointer;">Parâmetros</button>
+        <button data-popup-tab="params" style="border:none;background:none;padding:8px 18px;font-size:13px;font-weight:600;color:#1e293b;border-bottom:2px solid #1e293b;margin-bottom:-2px;cursor:pointer;">Parâmetros</button>
         <button data-popup-tab="prazos" style="border:none;background:none;padding:8px 18px;font-size:13px;font-weight:600;color:#6b7280;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Prazos</button>
       </div>
       <div id="popup-panel-params">
@@ -790,7 +790,7 @@ function abrirPopupPreencherParams() {
       </div>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
         <button onclick="document.getElementById('popup-params-overlay').remove()" style="border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 18px;cursor:pointer;font-weight:600;">Cancelar</button>
-        <button id="btn-aplicar-todos-params" style="border:none;background:#2563eb;color:#fff;border-radius:8px;padding:8px 18px;cursor:pointer;font-weight:700;">Substituir em Todos os Grupos</button>
+        <button id="btn-aplicar-todos-params" style="border:none;background:#1e293b;color:#fff;border-radius:8px;padding:8px 18px;cursor:pointer;font-weight:700;">Substituir em Todos os Grupos</button>
       </div>
     </div>
   `;
@@ -804,8 +804,8 @@ function abrirPopupPreencherParams() {
       const target = tabBtn.dataset.popupTab;
       overlay.querySelectorAll("[data-popup-tab]").forEach(b => {
         const active = b.dataset.popupTab === target;
-        b.style.color = active ? "#2563eb" : "#6b7280";
-        b.style.borderBottomColor = active ? "#2563eb" : "transparent";
+        b.style.color = active ? "#1e293b" : "#6b7280";
+        b.style.borderBottomColor = active ? "#1e293b" : "transparent";
       });
       document.getElementById("popup-panel-params").style.display = target === "params" ? "" : "none";
       document.getElementById("popup-panel-prazos").style.display = target === "prazos" ? "" : "none";
@@ -827,8 +827,8 @@ function abrirPopupPreencherParams() {
       overlay.querySelectorAll("[data-condicao]").forEach(b => {
         const isPersonalizado = b.dataset.condicao === "personalizado";
         b.style.background = b === btn ? "#dbeafe" : (isPersonalizado ? "#eff6ff" : "#fff");
-        b.style.borderColor = b === btn ? "#2563eb" : (isPersonalizado ? "#3b82f6" : "#d1d5db");
-        b.style.color = b === btn ? "#1d4ed8" : (isPersonalizado ? "#1d4ed8" : "");
+        b.style.borderColor = b === btn ? "#1e293b" : (isPersonalizado ? "#3b82f6" : "#d1d5db");
+        b.style.color = b === btn ? "#0f172a" : (isPersonalizado ? "#0f172a" : "");
       });
     });
   });
@@ -1848,7 +1848,7 @@ Instagram: </textarea>
   <script src="../js/bloqueioValor.js?v=pf2"></script>
   <script src="../js/bloqueioPorcentagem.js?v=pm1"></script>
   <script src="../js/desbloqueioFlutuante.js?v=fx1"></script>
-  <script src="../js/salvarPropostas.js?v=car1" defer></script>
+  <script src="../js/salvarPropostas.js?v=cinza1" defer></script>
    <script src="../js/cadastroClientes.js"></script>
   <script src="../js/validarToken.js" defer></script>
   <script src="../js/sair.js" defer></script>
@@ -1857,13 +1857,13 @@ Instagram: </textarea>
   <script src="../js/auth.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
-  <script src="../js/preencher.js?v=car1" defer></script>
+  <script src="../js/preencher.js?v=cinza1" defer></script>
 
   <script src="../js/formularioOrcamento.js" defer></script>
   <script src="../js/tabelas.js?v=dalt1" defer></script>
   <script src="../js/produtos.js" defer></script>
   <!-- Scripts principais (em ordem lógica e sem duplicatas) -->
-  <script src="../js/clienteAutocomplete.js" defer></script>
+  <script src="../js/clienteAutocomplete.js?v=cinza1" defer></script>
   <script src="../js/consultaCEP.js" defer></script>
 
   <script src="../js/BarraPesquisa.js?v=pf1" defer></script>
@@ -1880,11 +1880,11 @@ Instagram: </textarea>
   <script src="../js/enviarPropostas.js" defer></script>
   <script src="../js/carregamento.js" defer></script>
   <script src="../js/formularioOrcamento.js" defer></script>
-  <script src="../js/formulaValores.js?v=car3" defer></script>
-  <script src="../js/salvarPropostas.js?v=car1" defer></script>
+  <script src="../js/formulaValores.js?v=cinza1" defer></script>
+  <script src="../js/salvarPropostas.js?v=cinza1" defer></script>
   <script src="../js/carregamento.js" defer></script>
   <script src="../js/visualizarBotoes.js?v=mot1" defer></script>
-  <script src="../js/envioOmie.js?v=car1" defer></script>
+  <script src="../js/envioOmie.js?v=cinza1" defer></script>
   <script src="../js/totais.js?v=pm2" defer></script>
   <script src="../js/conferencia.js" defer></script>
   <script>
