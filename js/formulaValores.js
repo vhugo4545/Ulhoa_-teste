@@ -217,7 +217,13 @@ document.addEventListener("change", e => {
     clearTimeout(t._caracT);
     t._caracT = setTimeout(() => {
       const v = t.value || "";
-      if (v && !(+v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100)) return;
+      if (v && !(+v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100)) {
+        // ano digitado errado (ex.: 3019): não grava e avisa, para não ficar diferente da Produção sem ninguém saber
+        t.style.borderColor = "#dc2626";
+        _caracAviso(`Confira o ano (${v.slice(0, 4)}): a data não foi gravada nem enviada para a Produção.`, true);
+        return;
+      }
+      t.style.borderColor = "";
       if (t._caracUltimo === v) return;
       t._caracUltimo = v;
       window._caracEnviarCampo?.(bloco, t.name, v);
