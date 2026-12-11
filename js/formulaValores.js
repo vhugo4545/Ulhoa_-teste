@@ -639,7 +639,8 @@ function _htmlCaracteristicas() {
   return `<form class="row g-2 caracteristicas-produto" onsubmit="return false">
     ${CARACTERISTICAS_PRODUTO.map(c => `
       <div class="col-12 carac-wrap" data-carac="${c.campo}">
-        <label class="form-label fw-semibold mb-1" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555;">${c.rotulo}</label>
+        <label class="form-label fw-semibold mb-1 d-flex align-items-center" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555;gap:6px;">${c.rotulo}
+          <button type="button" title="Histórico de mudanças (PDV e Produção)" onclick="verHistoricoCaracteristica(this)" style="width:17px;height:17px;border-radius:50%;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font:italic 700 11px/15px Georgia,serif;padding:0;cursor:pointer;text-transform:none;">i</button></label>
         <input type="hidden" name="${c.campo}" value="">
         <div class="d-flex flex-column" style="gap:4px;">
           ${c.opcoes.map(o => `<button type="button" class="btn btn-sm btn-outline-secondary text-start carac-op" data-v="${o.v}" onclick="escolherCaracteristica(this)">${o.t}</button>`).join("")}
@@ -656,6 +657,7 @@ function escolherCaracteristica(btn) {
   const v = hid.value === btn.dataset.v ? "" : btn.dataset.v;   // clicar de novo desmarca
   hid.value = v; hid.setAttribute("value", v);
   _pintarCaracteristicas(wrap.closest(".main-container"));
+  _caracEnviar([{ bloco: wrap.closest(".main-container"), campo: wrap.dataset.carac, valor: v }]);   // grava na hora (PDV + Produção + histórico)
   if (v) _oferecerCaracEmMassa(wrap.closest(".main-container"), wrap.dataset.carac, v);
   else document.getElementById("carac-massa")?.remove();
 }
@@ -727,6 +729,7 @@ function _oferecerCaracEmMassa(origem, campo, v) {
       return;
     }
     if (acao !== "aplicar") return;
+    const envio = [];
     caixas().filter(x => x.checked).forEach(x => {
       const b = outros[+x.dataset.i];
       const hid = b.querySelector(`input[name="${campo}"]`);
@@ -734,12 +737,142 @@ function _oferecerCaracEmMassa(origem, campo, v) {
       hid.value = v; hid.setAttribute("value", v);
       hid.dispatchEvent(new Event("change", { bubbles: true }));
       _pintarCaracteristicas(b);
+      envio.push({ bloco: b, campo, valor: v });
     });
+    if (envio.length) _caracEnviar(envio);
     fechar();
   });
   sincTodos();
   document.body.appendChild(painel);
 }
+// ── Tempo real com o Sistema de Produção ───────────────────────────────────────────
+// Cada escolha é gravada na hora pelo app de produção (/api/caracteristicas): ele grava na proposta do PDV,
+// atualiza a Produção e guarda o histórico (quem, quando, de onde). A Produção também pode mudar:
+// aqui a tela pergunta a cada poucos segundos e troca o que mudou lá. Só em propostas já salvas (editar.html?id=).
+const _CARAC_API = "https://app-producao-b843a894d7ea.herokuapp.com/api/caracteristicas/";
+const _caracHist = new Map();          // posição do item -> { valores, historico }
+let _caracDesde = 0, _caracTimer = null;
+function _caracPropostaId() {
+  const id = new URLSearchParams(location.search).get("id") || "";
+  return /editar\.html$/i.test(location.pathname) && /^[a-f0-9]{24}$/i.test(id) ? id : "";
+}
+// itens como o salvar grava: na ordem da tela, só os blocos com tabela e ao menos uma linha
+function _caracBlocosSalvos() {
+  return [...document.querySelectorAll(".main-container")].filter(b => b.querySelector(`#tabela-${b.id} tbody tr:not(.extra-summary-row)`));
+}
+function _caracDadosBloco(b) {
+  return {
+    grupo: _caracBlocosSalvos().indexOf(b),
+    nome: (b.querySelector("span[id^='titulo-accordion-']")?.textContent || "").trim() || b.id,
+    ambiente: b.querySelector(`input[data-id-grupo="${b.id}"]`)?.value?.trim() || "",
+  };
+}
+function _caracAviso(txt, erro) {
+  document.getElementById("carac-aviso")?.remove();
+  const d = document.createElement("div");
+  d.id = "carac-aviso"; d.textContent = txt;
+  d.style.cssText = `position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2100;background:${erro ? "#b91c1c" : "#1e293b"};color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90vw;`;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), erro ? 6000 : 2200);
+}
+function _caracGuardar(itens) {
+  (itens || []).forEach(it => _caracHist.set(it.grupo, it));
+}
+async function _caracEnviar(lista) {
+  const id = _caracPropostaId();
+  if (!id) return;                                   // proposta nova: vai junto quando salvar
+  const mudancas = lista.map(x => ({ ..._caracDadosBloco(x.bloco), campo: x.campo, valor: x.valor })).filter(x => x.grupo >= 0);
+  if (!mudancas.length) return;
+  try {
+    const r = await fetch(_CARAC_API + id, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (localStorage.getItem("token") || "") },
+      body: JSON.stringify({ mudancas }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Não consegui gravar agora.");
+    _caracGuardar(d.itens);
+    if (d.alteradas) _caracAviso(mudancas.length > 1 ? `Gravado em ${mudancas.length} itens · Produção atualizada` : "Gravado · Produção atualizada");
+  } catch (e) {
+    _caracAviso((e.message || "Não consegui gravar agora.") + " A escolha fica na tela e vai junto quando salvar a proposta.", true);
+  }
+}
+// mudanças feitas na Produção (ou em outra aba do PDV) aparecem aqui sem recarregar
+async function _caracBuscar() {
+  const id = _caracPropostaId();
+  if (!id || document.hidden) return;
+  try {
+    const r = await fetch(_CARAC_API + id + (_caracDesde ? "?desde=" + _caracDesde : ""), {
+      headers: { Authorization: "Bearer " + (localStorage.getItem("token") || "") }, cache: "no-store",
+    });
+    if (!r.ok) return;
+    const d = await r.json();
+    const primeira = !_caracDesde;
+    _caracDesde = d.agora || Date.now();
+    const blocos = _caracBlocosSalvos();
+    (d.itens || []).forEach(it => {
+      _caracGuardar([it]);
+      if (primeira) return;
+      const b = blocos[it.grupo];
+      if (!b) return;
+      let mudou = false;
+      Object.entries(it.valores || {}).forEach(([campo, v]) => {
+        const hid = b.querySelector(`.carac-wrap[data-carac="${campo}"] input[type=hidden]`);
+        if (hid && hid.value !== (v || "")) { hid.value = v || ""; hid.setAttribute("value", v || ""); mudou = true; }
+      });
+      if (mudou) _pintarCaracteristicas(b);
+    });
+  } catch (_) {}
+}
+function _caracIniciar() {
+  if (_caracTimer || !_caracPropostaId()) return;
+  _caracBuscar();
+  _caracTimer = setInterval(_caracBuscar, 8000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) _caracBuscar(); });
+}
+// "i": histórico da característica neste item (PDV e Produção)
+window.verHistoricoCaracteristica = async function (btn) {
+  const bloco = btn.closest(".main-container"), campo = btn.closest(".carac-wrap")?.dataset.carac;
+  const c = CARACTERISTICAS_PRODUTO.find(x => x.campo === campo);
+  if (!bloco || !c) return;
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  document.getElementById("carac-hist")?.remove();
+  const ov = document.createElement("div");
+  ov.id = "carac-hist";
+  ov.style.cssText = "position:fixed;inset:0;z-index:2050;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px;";
+  ov.innerHTML = `<div style="width:440px;max-width:100%;max-height:80vh;display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:13px;">
+    <div style="padding:12px 16px;border-bottom:1px solid #eee;display:flex;align-items:center;gap:8px;">
+      <div style="flex:1;"><div style="font-weight:700;font-size:14px;">Histórico · ${esc(c.rotulo)}</div>
+        <div style="color:#555;">${esc(_nomeBlocoCarac(bloco))}</div></div>
+      <button type="button" data-f style="border:0;background:none;font-size:20px;line-height:1;color:#888;cursor:pointer;">×</button></div>
+    <div data-l style="padding:8px 16px 12px;overflow:auto;">Carregando…</div></div>`;
+  const fechar = () => { ov.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = e => { if (e.key === "Escape") fechar(); };
+  document.addEventListener("keydown", tecla);
+  ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-f]")) fechar(); });
+  document.body.appendChild(ov);
+  const lista = ov.querySelector("[data-l]");
+  const id = _caracPropostaId();
+  if (!id) { lista.innerHTML = '<div style="color:#888;">Salve a proposta para começar o histórico.</div>'; return; }
+  try {
+    const r = await fetch(_CARAC_API + id, { headers: { Authorization: "Bearer " + (localStorage.getItem("token") || "") }, cache: "no-store" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error);
+    _caracGuardar(d.itens);
+    const grupo = _caracDadosBloco(bloco).grupo;
+    const h = ((_caracHist.get(grupo) || {}).historico || []).filter(x => x.campo === campo).reverse();
+    const rot = v => v ? esc(c.opcoes.find(o => o.v === v)?.t || v) : '<i style="color:#999;">vazio</i>';
+    lista.innerHTML = h.length ? h.map(x => {
+      const dt = new Date(x.em);
+      return `<div style="padding:8px 0;border-bottom:1px solid #f1f1f1;">
+        <div>${rot(x.de)} → <b>${rot(x.para)}</b></div>
+        <div style="font-size:12px;color:#666;margin-top:2px;">${esc(x.usuario || "—")} · ${esc(x.origem || "")} · ${dt.toLocaleDateString("pt-BR")} ${dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div></div>`;
+    }).join("") : '<div style="color:#888;">Nenhuma mudança registrada ainda. O histórico começa com as mudanças feitas a partir de agora.</div>';
+  } catch (e) {
+    lista.innerHTML = `<div style="color:#b91c1c;">Não consegui carregar o histórico${e.message ? " (" + esc(e.message) + ")" : ""}.</div>`;
+  }
+};
+
 function _pintarCaracteristicas(bloco) {
   if (!bloco) return;
   let faltam = 0;
@@ -760,13 +893,13 @@ function _pintarCaracteristicas(bloco) {
   if (aba) aba.innerHTML = "Características" + (faltam ? ' <span title="Falta preencher" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#f59e0b;vertical-align:middle;"></span>' : "");
 }
 // Depois de carregar a proposta (preencher.js) ou duplicar um grupo
-window.aplicarCaracteristicasSalvas = bloco => _pintarCaracteristicas(bloco);
+window.aplicarCaracteristicasSalvas = bloco => { _pintarCaracteristicas(bloco); setTimeout(_caracIniciar, 1500); };
 document.addEventListener("DOMContentLoaded", () => {
   const c = document.getElementById("blocosProdutosContainer");
   if (!c) return;
   // grupos novos (incluir / duplicar / carregar) já nascem pintados
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
-    if (n.nodeType === 1 && n.classList?.contains("main-container")) setTimeout(() => _pintarCaracteristicas(n), 0);
+    if (n.nodeType === 1 && n.classList?.contains("main-container")) { setTimeout(() => _pintarCaracteristicas(n), 0); setTimeout(_caracIniciar, 3000); }
   }))).observe(c, { childList: true });
 });
 
