@@ -76,7 +76,10 @@
       if (!m || (metodo !== "PUT" && metodo !== "PATCH")) return;
       resp.then(r => {
         if (!r.ok) return;
-        _origFetch("https://app-producao-b843a894d7ea.herokuapp.com/api/proposals-cache/atualizar/" + m[1], { method: "POST" }).catch(() => {});
+        // o token vai junto só para a Produção saber quem salvou (histórico do "i" no detalhe do pedido)
+        const tk = localStorage.getItem("accessToken") || localStorage.getItem("token") || "";
+        _origFetch("https://app-producao-b843a894d7ea.herokuapp.com/api/proposals-cache/atualizar/" + m[1],
+          { method: "POST", headers: tk ? { Authorization: "Bearer " + tk } : {} }).catch(() => {});
       }).catch(() => {});
     } catch (_) {}
   }
