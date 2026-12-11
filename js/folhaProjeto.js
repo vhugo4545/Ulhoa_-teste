@@ -19,6 +19,7 @@
       linhas: [[307.6, 498.2, 630.9, 498.2], [307.7, 467.7, 307.7, 566.9], [442.1, 531.4, 442.1, 566.9],
                [630.9, 467.7, 630.9, 566.9], [725.4, 531.4, 725.4, 566.9], [307.7, 531.4, 813.4, 531.4]],
       logo: [43.5, 479.7, 298.7, 550.6],
+      carimbo: [28.3, 467.7, 813.4, 566.9],              // caixa do carimbo (para baixar só ele em PNG)
       // cabeçalho da folha: item (nº do PDV) + nome; embaixo dele a área e, abaixo, o prazo do item; QR à direita; o projeto ocupa o resto da moldura
       cab: { rot: [51.7, 43.2, 18], nomeFim: 725, area: [51.7, 67, 725, 83], prazo: [51.7, 84, 725, 100], qr: [737, 36, 801, 100] },
       area: [40, 104, 801, 430],
@@ -40,6 +41,7 @@
       linhas: [[307.1, 498.4, 307.1, 567.1], [435.2, 531.4, 435.2, 566.9], [556.1, 498.4, 556.1, 531.6],
                [623.4, 531.8, 623.4, 567.3], [729.6, 531.4, 729.6, 566.9], [307.3, 531.4, 813.5, 531.4]],
       logo: [41.1, 504.5, 296.3, 559],
+      carimbo: [28.4, 497.9, 813.6, 567.3],
       cab: { rot: [35.1, 44.8, 18], nomeFim: 725, area: [35.1, 67, 725, 83], prazo: [35.1, 84, 725, 100], qr: [737, 36, 801, 100] },
       area: [40, 104, 801, 398],
       cel: {
@@ -58,6 +60,7 @@
       linhas: [[28.3, 754, 567.1, 754], [254.9, 754, 254.9, 822.7], [254.9, 787.2, 566.9, 787.2], [377, 754, 377, 787.2],
                [341.8, 787.2, 341.8, 822.7], [440.1, 787, 440.1, 822.5], [502, 786.6, 502, 822]],
       logo: [33.7, 762.1, 240.9, 816.6],
+      carimbo: [28.3, 754, 566.9, 822],
       cab: { rot: [40, 40, 14], nomeFim: 480, area: [40, 62, 480, 79], prazo: [40, 81, 480, 98], qr: [490, 34, 555, 99] },
       area: [40, 106, 555, 745],
       cel: {
@@ -197,7 +200,7 @@
     // logo
     const [lx, ly, lx1, ly1] = m.logo;
     // a logo cabe na caixa mantendo a proporção (sem esticar); centralizada
-    html += `<div class="abs" style="left:${lx}pt;top:${ly}pt;width:${(lx1 - lx).toFixed(1)}pt;height:${(ly1 - ly).toFixed(1)}pt;display:flex;align-items:center;justify-content:center"><img src="${d.logo}" alt="" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto"></div>`;
+    html += `<div class="abs fp-logo" style="left:${lx}pt;top:${ly}pt;width:${(lx1 - lx).toFixed(1)}pt;height:${(ly1 - ly).toFixed(1)}pt;display:flex;align-items:center;justify-content:center"><img src="${d.logo}" alt="" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto"></div>`;
 
     // cada informação da folha pode ser arrastada sozinha na pré-visualização: d.mover = { id: { dx, dy } } (deslocamento em pt)
     // ids: itemNum ("ITEM 01"), itemNome, area, prazo, qr, acabRot ("ACABAMENTO"), acabVal (o acabamento digitado), planta
@@ -570,20 +573,94 @@
     }
     ctx.putImageData(img, 0, 0);
   }
-  async function exportarFolhas(html, m, saida, nome) {
-    await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
-    if (saida === "pdf") await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
+  // folhas num iframe fora da tela, prontas para o html2canvas.
+  // PNG sai com fundo transparente (só as linhas, textos, imagem e logo); o PDF sai com a folha branca
+  async function frameExportar(html, m, png) {
     const fr = document.createElement("iframe");
     fr.style.cssText = `position:fixed;left:-20000px;top:0;width:${Math.ceil(m.W * 96 / 72) + 20}px;height:${Math.ceil(m.H * 96 / 72) + 20}px;border:0;`;
     document.body.appendChild(fr);
     try {
       await new Promise((ok) => { fr.onload = ok; fr.srcdoc = html; });
       const doc = fr.contentDocument;
-      // PNG sai com fundo transparente (só as linhas, textos, imagem e logo); o PDF sai com a folha branca
-      const fundo = saida === "png" ? "transparent" : "#fff";
-      const st = doc.createElement("style"); st.textContent = `html,body{background:${fundo}!important}.pag{margin:0!important;box-shadow:none!important;background:${fundo}!important}${saida === "png" ? ".fp-lista{background:transparent!important}" : ""}`; doc.head.appendChild(st);
+      const fundo = png ? "transparent" : "#fff";
+      const st = doc.createElement("style"); st.textContent = `html,body{background:${fundo}!important}.pag{margin:0!important;box-shadow:none!important;background:${fundo}!important}${png ? ".fp-lista{background:transparent!important}" : ""}`; doc.head.appendChild(st);
       await Promise.all(Array.from(doc.images).map((i) => (i.complete ? 1 : new Promise((r) => { i.onload = i.onerror = r; }))));
       if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
+      return { fr, doc };
+    } catch (e) { fr.remove(); throw e; }
+  }
+
+  // ── Baixar cada elemento da folha separado, em PNG sem fundo (carimbo, item, acabamento, QR…) ──
+  // [id, nome no arquivo, o que aparece no PNG (filhos diretos da folha)]
+  const ELEMENTOS = [
+    ["carimbo", "Carimbo", "svg, .fp-logo, .rotc, .val:not([data-fpm])"],
+    ["item", "Item", '[data-fpm="itemNum"], [data-fpm="itemNome"], [data-fpm="area"], [data-fpm="prazo"]'],
+    ["planta", "Planta", '[data-fpm="planta"]'],
+    ["acabamento", "Acabamento", '[data-fpm="acabRot"], [data-fpm="acabVal"]'],
+    ["qr", "QR code", '[data-fpm="qr"]'],
+    ["lista", "Lista de itens", ".fp-lista"],
+  ];
+  // corta as bordas transparentes, deixando uma folga em volta (px); null se não sobrou nada visível
+  function aparar(cv, folga) {
+    const p = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+      if (p[(y * cv.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return null;
+    x0 = Math.max(0, x0 - folga); y0 = Math.max(0, y0 - folga);
+    x1 = Math.min(cv.width - 1, x1 + folga); y1 = Math.min(cv.height - 1, y1 + folga);
+    const out = document.createElement("canvas"); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+    out.getContext("2d").drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+  async function exportarElementos(html, m, quais, nome) {
+    await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
+    const { fr, doc } = await frameExportar(html, m, true);
+    let n = 0;
+    try {
+      const pags = Array.from(doc.querySelectorAll(".pag"));
+      for (let i = 0; i < pags.length; i++) {
+        const pag = pags[i], rp = pag.getBoundingClientRect(), filhos = Array.from(pag.children);
+        for (const [id, rot, sel] of ELEMENTOS) {
+          if (!quais.includes(id)) continue;
+          const els = filhos.filter((el) => el.matches(sel));
+          if (!els.length) continue;
+          // região do elemento na folha (px de tela): o carimbo é a caixa fixa do modelo; o resto, a soma dos textos/QR
+          let box;
+          if (id === "carimbo") { const k = 96 / 72, [a, b, c, e] = m.carimbo; box = [a * k - 1, b * k - 1, c * k + 1, e * k + 1]; }
+          else {
+            box = [Infinity, Infinity, -Infinity, -Infinity];
+            els.forEach((el) => { const r = el.getBoundingClientRect(); box = [Math.min(box[0], r.left), Math.min(box[1], r.top), Math.max(box[2], r.right), Math.max(box[3], r.bottom)]; });
+            box = [box[0] - rp.left - 4, box[1] - rp.top - 4, box[2] - rp.left + 4, box[3] - rp.top + 4];
+          }
+          // só esse elemento aparece; o resto da folha (projeto, moldura, outros textos) fica escondido
+          filhos.forEach((el) => { el.style.visibility = els.includes(el) ? "" : "hidden"; });
+          const cv = await window.html2canvas(pag, { scale: 4, backgroundColor: null, useCORS: true, logging: false });
+          const s = cv.width / rp.width;
+          const x = Math.max(0, Math.floor(box[0] * s)), y = Math.max(0, Math.floor(box[1] * s));
+          const w = Math.min(cv.width, Math.ceil(box[2] * s)) - x, h = Math.min(cv.height, Math.ceil(box[3] * s)) - y;
+          if (w <= 0 || h <= 0) continue;
+          const corte = document.createElement("canvas"); corte.width = w; corte.height = h;
+          corte.getContext("2d").drawImage(cv, x, y, w, h, 0, 0, w, h);
+          semBranco(corte);
+          const fim = id === "carimbo" ? corte : aparar(corte, 8);
+          if (!fim) continue;
+          const blob = await new Promise((r) => fim.toBlob(r, "image/png"));
+          baixarBlob(blob, nome + (pags.length > 1 ? " - folha " + String(i + 1).padStart(2, "0") : "") + " - " + rot + ".png");
+          n++;
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+    } finally { fr.remove(); }
+    if (!n) throw new Error("Esse elemento não aparece nas folhas (campo vazio ou sem QR).");
+  }
+
+  async function exportarFolhas(html, m, saida, nome) {
+    await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
+    if (saida === "pdf") await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
+    const { fr, doc } = await frameExportar(html, m, saida === "png");
+    try {
       const pags = Array.from(doc.querySelectorAll(".pag"));
       const canvases = [];
       for (const p of pags) canvases.push(await window.html2canvas(p, { scale: 2.5, backgroundColor: saida === "png" ? null : "#ffffff", useCORS: true, logging: false }));
@@ -834,7 +911,14 @@
           ${bt("fpr-voltar", "Voltar e editar", "#111827")}
           ${bt("fpr-imprimir", "Imprimir", "#111827")}
           ${bt("fpr-png", "Baixar imagem (PNG)", "#fff", "#92400e")}
+          ${bt("fpr-elem", "Baixar elementos (PNG) ▾", "#92400e")}
           ${bt("fpr-pdf", "Baixar PDF", "#fff", "#b45309")}
+        </div>
+        <div id="fpr-elems" style="display:none;background:#fff7ed;border-top:1px solid #fed7aa;padding:8px 16px;flex-wrap:wrap;align-items:center;gap:8px;">
+          <span style="font-size:12px;color:#92400e;font-weight:600;">Cada elemento sai num PNG sem fundo${folhas.length > 1 ? " (um por folha)" : ""}:</span>
+          ${ELEMENTOS.filter(([id]) => html.includes(id === "carimbo" ? "fp-logo" : id === "lista" ? "abs fp-lista\"" : `data-fpm="${id === "item" ? "itemNum" : id === "acabamento" ? "acabRot" : id}"`))
+            .map(([id, rot]) => bt("", rot, "#92400e", "", `data-elem="${id}"`)).join("")}
+          ${bt("", "Todos", "#fff", "#92400e", 'data-elem="todos"')}
         </div>
         <div id="fpr-msg" style="display:none;background:#fef2f2;color:#b91c1c;font-size:13px;padding:8px 16px;"></div>
         <div id="fpr-palco" style="flex:1;min-height:0;overflow:auto;padding:12px;">
@@ -884,6 +968,15 @@
       };
       const bPdf = ov.querySelector("#fpr-pdf"), bPng = ov.querySelector("#fpr-png");
       bPdf.onclick = baixar("pdf", bPdf); bPng.onclick = baixar("png", bPng);
+      const painelEl = ov.querySelector("#fpr-elems");
+      ov.querySelector("#fpr-elem").onclick = () => { painelEl.style.display = painelEl.style.display === "none" ? "flex" : "none"; };
+      painelEl.querySelectorAll("[data-elem]").forEach((b) => (b.onclick = async () => {
+        const quais = b.dataset.elem === "todos" ? ELEMENTOS.map(([id]) => id) : [b.dataset.elem];
+        const txt = b.textContent; b.disabled = true; b.textContent = "Gerando…"; msg.style.display = "none";
+        try { await exportarElementos(html, m, quais, nomeArquivo()); }
+        catch (e) { msg.textContent = e.message || "Não consegui gerar o arquivo."; msg.style.display = "block"; }
+        finally { b.disabled = false; b.textContent = txt; }
+      }));
     }
 
     j.box.querySelector("#fp-gerar").onclick = async () => {
