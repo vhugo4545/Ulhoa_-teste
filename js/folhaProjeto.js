@@ -349,7 +349,7 @@
   }
 
   // ── Itens do pedido: a numeração é a do PDV (a mesma da OS e do apontamento: "pedido-item", ex.: 26203-3) ──
-  // O QR aponta para o Sistema de Produção (?pedido=&item=). ATENÇÃO: a Produção ainda não abre o pedido/item por esse link.
+  // O QR da folha é a etiqueta UM2 da OS (ver montarFolhas): o app de apontamento só lê UP1/U3/UM0-2, não links.
   const URL_PRODUCAO = "https://app-producao-b843a894d7ea.herokuapp.com/";
   function itensDoPedido() {
     const base = typeof window.codigosApontamento === "function" ? window.codigosApontamento() : [];
@@ -880,16 +880,23 @@
       for (const div of Array.from(lista.children)) {
         const arq = div.querySelector('[data-c="arquivo"]').files[0];
         const sel = selecionados(div);
-        const itemNum = sel.length === 1 ? String(sel[0].item) : "";      // vários itens: o QR abre o pedido
-        // QR do item: abre o pedido (e o item) no Sistema de Produção
-        const link = d.pedido ? URL_PRODUCAO + "?pedido=" + encodeURIComponent(d.pedido) + (itemNum ? "&item=" + itemNum : "") : "";
+        // QR do item: a mesma etiqueta da OS (UM2:idProposta|idGrupo|produto|pedido|cliente|área), lida pelo app de apontamento.
+        // Folha com vários itens não leva QR (a etiqueta é de um produto só).
+        let textoQr = "";
+        if (sel.length === 1 && d.pedido) {
+          try {
+            const cods = typeof window.codigosApontamento === "function" ? window.codigosApontamento() : [];
+            const cod = cods.find((c) => c.item === sel[0].item);
+            if (cod && typeof _textoQrDoItem === "function") textoQr = _textoQrDoItem(cod, cods) || "";
+          } catch (_) { textoQr = ""; }
+        }
         if (!div._img && arq) div._img = await projetoParaImagem(arq, div.querySelector('[data-c="pagina"]').value);
         const imagem = div._img || "";
         folhas.push(Object.assign(lerFolha(div), {
           imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
           lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
           mover: div._mover || {},                                 // informações arrastadas para outro lugar na pré-visualização
-          qr: link ? await qrSvg(link) : "",
+          qr: textoQr ? await qrSvg(textoQr) : "",
         }));
       }
       return folhas;
