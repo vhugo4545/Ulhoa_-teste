@@ -21,7 +21,7 @@
       logo: [43.5, 479.7, 298.7, 550.6],
       carimbo: [28.3, 467.7, 813.4, 566.9],              // caixa do carimbo (para baixar só ele em PNG)
       // cabeçalho da folha: item (nº do PDV) + nome; embaixo dele a área e, abaixo, o prazo do item; QR à direita; o projeto ocupa o resto da moldura
-      cab: { rot: [51.7, 43.2, 18], nomeFim: 725, area: [51.7, 67, 725, 83], prazo: [51.7, 84, 725, 100], qr: [737, 36, 801, 100] },
+      cab: { rot: [51.7, 43.2, 18], nomeFim: 690, area: [51.7, 67, 690, 83], prazo: [51.7, 84, 690, 100], qr: [701, 34, 801, 134] },
       area: [40, 104, 801, 430],
       cel: {
         cliente: celula("CLIENTE :", 309.7, 472, [309.7, 482, 629, 497.5], 10),
@@ -42,7 +42,7 @@
                [623.4, 531.8, 623.4, 567.3], [729.6, 531.4, 729.6, 566.9], [307.3, 531.4, 813.5, 531.4]],
       logo: [41.1, 504.5, 296.3, 559],
       carimbo: [28.4, 497.9, 813.6, 567.3],
-      cab: { rot: [35.1, 44.8, 18], nomeFim: 725, area: [35.1, 67, 725, 83], prazo: [35.1, 84, 725, 100], qr: [737, 36, 801, 100] },
+      cab: { rot: [35.1, 44.8, 18], nomeFim: 690, area: [35.1, 67, 690, 83], prazo: [35.1, 84, 690, 100], qr: [701, 34, 801, 134] },
       area: [40, 104, 801, 398],
       cel: {
         cliente: celula("CLIENTE :", 309.1, 502.1, [309.1, 511.5, 554, 530.5], 10),
@@ -61,7 +61,7 @@
                [341.8, 787.2, 341.8, 822.7], [440.1, 787, 440.1, 822.5], [502, 786.6, 502, 822]],
       logo: [33.7, 762.1, 240.9, 816.6],
       carimbo: [28.3, 754, 566.9, 822],
-      cab: { rot: [40, 40, 14], nomeFim: 480, area: [40, 62, 480, 79], prazo: [40, 81, 480, 98], qr: [490, 34, 555, 99] },
+      cab: { rot: [40, 40, 14], nomeFim: 465, area: [40, 62, 465, 79], prazo: [40, 81, 465, 98], qr: [475, 32, 555, 112] },
       area: [40, 106, 555, 745],
       cel: {
         cliente: celula("CLIENTE :", 256.9, 755.7, [256.9, 766, 375.5, 786.5], 8),
@@ -236,7 +236,7 @@
     const alt3 = (h.prazo[3] - h.area[1]) / 3;
     const caixas = linhasCab.length < 3 ? [h.area, h.prazo] : [0, 1, 2].map((i) => [h.area[0], h.area[1] + i * alt3, h.area[2], h.area[1] + (i + 1) * alt3]);
     linhasCab.forEach(([id, t], i) => { html += linhaCab(t, caixas[i], id); });
-    if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
+    if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}background:#fff;width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
 
     if (m === MODELOS.com) {
       html += rotulo("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, "acabRot");
@@ -364,13 +364,16 @@
   const prazoTexto = (p) => (/^\d+$/.test(String(p || "")) ? p + " dias úteis" : String(p || ""));
   const dataBR = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : ""; };
   const hojeISO = () => { const h = new Date(); return h.getFullYear() + "-" + String(h.getMonth() + 1).padStart(2, "0") + "-" + String(h.getDate()).padStart(2, "0"); };
-  async function qrSvg(texto) {
+  async function qrSvg(texto, nivel = "M") {
     try {
       if (!window.qrcode) await new Promise((ok, erro) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"; s.onload = ok; s.onerror = erro; document.head.appendChild(s); });
-      const q = window.qrcode(0, "M"); q.addData(texto); q.make();
+      // UTF-8: sem isso a biblioteca grava "ç", "Á"... como bytes inválidos e o celular diz "nenhum dado utilizável"
+      const qr = window.qrcode, bytesAntes = qr.stringToBytes;
+      if (qr.stringToBytesFuncs && qr.stringToBytesFuncs["UTF-8"]) qr.stringToBytes = qr.stringToBytesFuncs["UTF-8"];
+      let q; try { q = qr(0, nivel); q.addData(texto); q.make(); } finally { qr.stringToBytes = bytesAntes; }
       const n = q.getModuleCount(); let p = "";
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c},${r}h1v1h-1z`;
-      return `<svg viewBox="-1 -1 ${n + 2} ${n + 2}" width="100%" height="100%" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><path d="${p}" fill="#000"/></svg>`;
+      return `<svg viewBox="-4 -4 ${n + 8} ${n + 8}" width="100%" height="100%" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><path d="${p}" fill="#000"/></svg>`;
     } catch (_) { return ""; }       // sem internet para carregar a biblioteca do QR: a folha sai sem QR
   }
 
@@ -896,7 +899,7 @@
           imagem, pos: imagem ? div._pos || null : null,            // posição ajustada na pré-visualização (ou encaixa na moldura)
           lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
           mover: div._mover || {},                                 // informações arrastadas para outro lugar na pré-visualização
-          qr: textoQr ? await qrSvg(textoQr) : "",
+          qr: textoQr ? await qrSvg(textoQr, "L") : "",     // "L": menos módulos, quadradinhos maiores no papel
         }));
       }
       return folhas;
