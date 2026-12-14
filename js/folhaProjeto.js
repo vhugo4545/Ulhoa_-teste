@@ -217,16 +217,25 @@
     };
     // cabeçalho: ITEM nº (numeração do PDV) + nome do item, ÁREA, PRAZO DO ITEM e QR do item
     const h = m.cab;
+    // vários itens: um QR por item, lado a lado no canto direito (quebra em linhas), cada um com o nº do item embaixo
+    const qrs = (d.qrs || []).filter((q) => q.svg);
+    const gradeQr = qrs.length > 1 ? (() => {
+      const tam = m.paisagem ? 72 : 60, gap = 6, rotH = 10, cols = Math.min(qrs.length, m.paisagem ? 4 : 2);
+      const larg = cols * tam + (cols - 1) * gap;
+      return { tam, gap, rotH, cols, larg, x: h.qr[2] - larg, y: h.qr[1] };
+    })() : null;
+    const fimTxt = gradeQr ? Math.min(h.nomeFim, gradeQr.x - 8) : h.nomeFim;   // textos do cabeçalho não passam por baixo dos QRs
     const rotItem = m === MODELOS.sem ? (d.itens || "ITENS") : (d.item || (m === MODELOS.com ? "ITEM 01" : ""));
     if (rotItem) {
       html += rotulo(rotItem, h.rot[0], h.rot[1], h.rot[2], FONTE_ROTULO, "itemNum");
       if (d.itemNome) {
         const x0 = h.rot[0] + larguraPt(rotItem, h.rot[2], FONTE_ROTULO) + 12, y0 = h.rot[1] - 2, y1 = h.rot[1] + h.rot[2] + 8;
-        const aj = ajustar(d.itemNome, h.nomeFim - x0, y1 - y0, 12, 6, FONTE_CARIMBO);
-        html += `<div class="abs val esq" ${pos("itemNome", x0, y0)}width:${h.nomeFim - x0}pt;height:${y1 - y0}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
+        const aj = ajustar(d.itemNome, fimTxt - x0, y1 - y0, 12, 6, FONTE_CARIMBO);
+        html += `<div class="abs val esq" ${pos("itemNome", x0, y0)}width:${fimTxt - x0}pt;height:${y1 - y0}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
       }
     }
     const linhaCab = (txt, [a, b, e, f], id) => {
+      e = Math.min(e, fimTxt);
       const aj = ajustar(txt, e - a, f - b, 10, 6, FONTE_CARIMBO);
       return `<div class="abs val esq" ${pos(id, a, b)}width:${e - a}pt;height:${f - b}pt;font-size:${aj.tam}pt">${esc(aj.linhas.join("\n"))}</div>`;
     };
@@ -236,7 +245,16 @@
     const alt3 = (h.prazo[3] - h.area[1]) / 3;
     const caixas = linhasCab.length < 3 ? [h.area, h.prazo] : [0, 1, 2].map((i) => [h.area[0], h.area[1] + i * alt3, h.area[2], h.area[1] + (i + 1) * alt3]);
     linhasCab.forEach(([id, t], i) => { html += linhaCab(t, caixas[i], id); });
-    if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}background:#fff;width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
+    if (gradeQr) {
+      const g = gradeQr, linhasQr = Math.ceil(qrs.length / g.cols);
+      html += `<div class="abs" ${pos("qr", g.x, g.y)}width:${g.larg}pt;height:${linhasQr * (g.tam + g.rotH) + (linhasQr - 1) * g.gap}pt">` +
+        qrs.map((q, i) => {
+          const cx = (i % g.cols) * (g.tam + g.gap), cy = Math.floor(i / g.cols) * (g.tam + g.rotH + g.gap);
+          return `<div style="position:absolute;left:${cx}pt;top:${cy}pt;width:${g.tam}pt;background:#fff">` +
+            `<div style="width:${g.tam}pt;height:${g.tam}pt">${q.svg}</div>` +
+            `<div style="text-align:center;font:bold 7.5pt ${FONTE_CARIMBO};line-height:${g.rotH}pt;white-space:nowrap">ITEM ${esc(String(q.item).padStart(2, "0"))}</div></div>`;
+        }).join("") + `</div>`;
+    } else if (d.qr) html += `<div class="abs" ${pos("qr", h.qr[0], h.qr[1])}background:#fff;width:${h.qr[2] - h.qr[0]}pt;height:${h.qr[3] - h.qr[1]}pt">${d.qr}</div>`;
 
     if (m === MODELOS.com) {
       html += rotulo("ACABAMENTO", 51.7, 437.9, 18, FONTE_ROTULO, "acabRot");
@@ -884,15 +902,21 @@
         const arq = div.querySelector('[data-c="arquivo"]').files[0];
         const sel = selecionados(div);
         // QR do item: a mesma etiqueta da OS (UM2:idProposta|idGrupo|produto|pedido|cliente|área), lida pelo app de apontamento.
-        // Folha com vários itens não leva QR (a etiqueta é de um produto só).
-        let textoQr = "";
-        if (sel.length === 1 && d.pedido) {
+        // Folha com vários itens: um QR por item (cada etiqueta é de um produto só).
+        const textosQr = [];
+        if (sel.length && d.pedido) {
           try {
             const cods = typeof window.codigosApontamento === "function" ? window.codigosApontamento() : [];
-            const cod = cods.find((c) => c.item === sel[0].item);
-            if (cod && typeof _textoQrDoItem === "function") textoQr = _textoQrDoItem(cod, cods) || "";
-          } catch (_) { textoQr = ""; }
+            sel.forEach((it) => {
+              const cod = cods.find((c) => c.item === it.item);
+              const t = cod && typeof _textoQrDoItem === "function" ? _textoQrDoItem(cod, cods) || "" : "";
+              if (t) textosQr.push({ item: it.item, t });
+            });
+          } catch (_) { textosQr.length = 0; }
         }
+        const textoQr = sel.length === 1 && textosQr[0] ? textosQr[0].t : "";
+        const qrs = [];
+        if (sel.length > 1) for (const q of textosQr) qrs.push({ item: q.item, svg: await qrSvg(q.t, "L") });
         if (!div._img && arq) div._img = await projetoParaImagem(arq, div.querySelector('[data-c="pagina"]').value);
         const imagem = div._img || "";
         folhas.push(Object.assign(lerFolha(div), {
@@ -900,6 +924,7 @@
           lista: sel.length > 1 ? sel : null, listaPos: sel.length > 1 ? div._listaPos || null : null,
           mover: div._mover || {},                                 // informações arrastadas para outro lugar na pré-visualização
           qr: textoQr ? await qrSvg(textoQr, "L") : "",     // "L": menos módulos, quadradinhos maiores no papel
+          qrs,                                              // vários itens: um QR por item
         }));
       }
       return folhas;
