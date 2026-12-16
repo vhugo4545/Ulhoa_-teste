@@ -832,7 +832,9 @@ async function _caracEnviar(lista) {
     _caracGuardar(d.itens);
     if (d.alteradas) _caracAviso(mudancas.length > 1 ? `Gravado em ${mudancas.length} itens · Produção atualizada` : "Gravado · Produção atualizada");
   } catch (e) {
-    _caracAviso((e.message || "Não consegui gravar agora.") + " A escolha fica na tela e vai junto quando salvar a proposta.", true);
+    // desmarcar só vale por aqui (o Salvar não apaga característica já marcada)
+    const desmarcou = mudancas.some(m => !m.valor && (m.campo === "aoArLivre" || m.campo === "formato"));
+    _caracAviso((e.message || "Não consegui gravar agora.") + (desmarcou ? " A marcação continua gravada: recarregue a página e desmarque de novo." : " A escolha fica na tela e vai junto quando salvar a proposta."), true);
   }
 }
 window._caracEnviarCampo = (bloco, campo, valor) => _caracEnviar([{ bloco, campo, valor }]);
