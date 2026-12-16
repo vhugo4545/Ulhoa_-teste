@@ -293,6 +293,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             <button class="edit-btn" data-id="${item._id}">
               <span class="material-icons-outlined">edit</span>
             </button>
+            <button class="marc-btn" data-id="${item._id}" data-titulo="${String(item.numeroProposta || "").replace(/"/g, "&quot;")} · ${String(item.cliente || "").replace(/"/g, "&quot;")}" title="Marcações (Ao ar livre, Formato)">
+              <span class="material-icons-outlined">checklist</span>
+            </button>
           </td>
         </tr>
       `;
@@ -330,6 +333,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function addActionEventListeners() {
+    tableBody.querySelectorAll(".marc-btn").forEach(button => {
+      button.addEventListener("click", event => {
+        const b = event.currentTarget;
+        window.abrirMarcacoes?.(b.getAttribute("data-id"), b.getAttribute("data-titulo"));
+      });
+    });
     tableBody.querySelectorAll(".edit-btn").forEach(button => {
       button.addEventListener("click", event => {
         const itemId = event.currentTarget.getAttribute("data-id");
